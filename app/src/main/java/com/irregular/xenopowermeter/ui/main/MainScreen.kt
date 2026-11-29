@@ -21,7 +21,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -424,72 +423,12 @@ fun ValuePanel(viewModel: WaveformViewModel) {
     val readingColumnHeight = with(LocalDensity.current) {
         MaterialTheme.typography.bodyLarge.lineHeight.toDp() * 2f
     }
-    // The reading card is its own piece of glass, same as the changelog's
-    // back disc: an empty backdrop, the card colour drawn as the surface and
-    // the shared rim highlight catching the 45° light along the top-left arc.
-    // That whisper of light lifts the card off the page without the drawn
-    // outline an accent border made.
-    //
-    // Pressing answers like the bar does: the card dips to the finger under a
-    // spring, and a pool of light follows the finger while it's down. The
-    // press values are read inside draw, so a press only invalidates the draw
-    // phase — not this modifier, and not the composition.
-    val scope = rememberCoroutineScope()
-    val pressState = remember(scope) { BarPressState(scope) }
-    // Deep surfaces take a stronger halo; on a pale one the same alpha clips
-    // to outright white instead of reading as light.
-    val haloPeak = if (cardColor.luminance() < 0.5f) 0.10f else 0.045f
-    val surface = remember(cardColor, haloPeak) {
-        Modifier.drawBackdrop(
-            backdrop = emptyBackdrop(),
-            shape = { RoundedCornerShape(12.dp) },
-            effects = {},
-            highlight = GlassRimHighlight,
-            shadow = null,
-            innerShadow = null,
-            onDrawSurface = { drawRect(cardColor) },
-            onDrawFront = {
-                val progress = pressState.progress.value
-                if (progress > 0.001f) {
-                    // The card brightens a touch...
-                    drawRect(
-                        Color.White.copy(alpha = 0.03f * progress),
-                        blendMode = BlendMode.Plus
-                    )
-                    // ...and a soft disc sits under the finger, solid to half
-                    // its radius with a long falloff — light pooling in the
-                    // glass, not a dot painted on top.
-                    val center = pressState.finger.value
-                    val radius = size.minDimension * 1.5f
-                    drawCircle(
-                        brush = Brush.radialGradient(
-                            0f to Color.White.copy(alpha = haloPeak * progress),
-                            0.5f to Color.White.copy(alpha = haloPeak * progress),
-                            1f to Color.Transparent,
-                            center = center,
-                            radius = radius
-                        ),
-                        radius = radius,
-                        center = center,
-                        blendMode = BlendMode.Plus
-                    )
-                }
-            }
-        )
-    }
+    // The reading card is a plain solid-colour rounded rectangle: no backdrop,
+    // no rim highlight, no press light — just the theme's card colour.
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            // The scale wraps the glass too, so the card grows as one piece.
-            .graphicsLayer {
-                val scale = 1f + 0.03f * pressState.progress.value
-                scaleX = scale
-                scaleY = scale
-            }
-            .then(surface)
-            // Tracks the press without consuming it; the card stays
-            // non-clickable, it just answers the touch like glass.
-            .barPressSource(pressState)
+            .background(cardColor, RoundedCornerShape(12.dp))
     ) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = if (isLandscape) 8.dp else 4.dp),
@@ -698,6 +637,12 @@ fun WaveformChart(
             textAlign = android.graphics.Paint.Align.CENTER
         }
     }
+    // Trace paths are reused across publishes: reallocating two Paths every
+    // 250 ms publish churned the heap four times a second for objects whose
+    // size only depends on the point count.
+    val voltagePath = remember { Path() }
+    val currentPath = remember { Path() }
+    val traceStrokePx = with(density) { 1.dp.toPx() }
 
     Card(
         modifier = modifier,
@@ -719,6 +664,11 @@ fun WaveformChart(
                 val chartRight = size.width - rightAxisW
                 val chartTop = topPad
                 val chartBottom = size.height - bottomPad
+                // Tick-label offsets, resolved once per draw instead of once
+                // per tick inside the loops below.
+                val tickLabelPadPx = 5.dp.toPx()
+                val tickLabelBaselinePx = 4.dp.toPx()
+                val timeTickBaselinePx = bottomPad - tickLabelBaselinePx
                 val drawWidth = chartRight - chartLeft
                 val drawHeight = chartBottom - chartTop
 
@@ -736,7 +686,7 @@ fun WaveformChart(
                     drawContext.canvas.nativeCanvas.drawLine(chartLeft, y, chartRight, y, gridPaint)
                     val vVal = vRange.tickValue(i)
                     drawContext.canvas.nativeCanvas.drawText(
-                        formatAxisVoltage(vVal), chartLeft - 5.dp.toPx(), y + 4.dp.toPx(), vTickPaint
+                        formatAxisVoltage(vVal), chartLeft - tickLabelPadPx, y + tickLabelBaselinePx, vTickPaint
                     )
                 }
 
@@ -753,7 +703,7 @@ fun WaveformChart(
                     val y = chartTop + drawHeight * (1f - i.toFloat() / iSteps)
                     val iVal = iRange.tickValue(i)
                     drawContext.canvas.nativeCanvas.drawText(
-                        formatAxisCurrent(iVal), chartRight + 5.dp.toPx(), y + 4.dp.toPx(), iTickPaint
+                        formatAxisCurrent(iVal), chartRight + tickLabelPadPx, y + tickLabelBaselinePx, iTickPaint
                     )
                 }
 
@@ -775,14 +725,14 @@ fun WaveformChart(
                         String.format("%dm%02ds", totalSec / 60, totalSec % 60)
                     }
                     drawContext.canvas.nativeCanvas.drawText(
-                        timeLabel, x, chartBottom + (bottomPad - 4.dp.toPx()), timePaint
+                        timeLabel, x, chartBottom + timeTickBaselinePx, timePaint
                     )
                 }
 
                 if (data.isEmpty()) return@Canvas
 
-                val voltagePath = Path()
-                val currentPath = Path()
+                voltagePath.rewind()
+                currentPath.rewind()
 
                 var previousSegment: Long? = null
                 data.forEach { (v, i, t, segmentId) ->
@@ -804,9 +754,10 @@ fun WaveformChart(
                     previousSegment = segmentId
                 }
 
-                drawPath(voltagePath, voltageColor, style = Stroke(1.dp.toPx()))
-                drawPath(currentPath, currentColor, style = Stroke(1.dp.toPx()))
+                drawPath(voltagePath, voltageColor, style = Stroke(traceStrokePx))
+                drawPath(currentPath, currentColor, style = Stroke(traceStrokePx))
             }
         }
     }
 }
+

@@ -30,7 +30,7 @@ import com.kyant.backdrop.isRuntimeShaderSupported
 
 /**
  * Progressive (per-pixel radius) backdrop blur, the way iOS and MeiloX
- * (Glasmio 0.1.1) build a scroll edge.
+ * (Glasmio 0.1.4) build a scroll edge.
  *
  * The recipe has three parts, and all three are needed. Every earlier attempt
  * in this file shipped one or two of them and looked broken:

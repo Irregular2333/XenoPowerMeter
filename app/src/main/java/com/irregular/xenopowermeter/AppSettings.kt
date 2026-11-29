@@ -14,6 +14,10 @@ object AppSettings {
     private const val KEY_COLOR_MODE = "color_mode_name"
     private const val KEY_COLOR_MODE_LEGACY = "color_mode"
     private const val KEY_NOTIFICATION_ENABLED = "notification_enabled"
+    private const val KEY_LIVE_SURFACE_ENABLED = "live_surface_enabled"
+    private const val KEY_ISLAND_SLOT_FIRST = "island_slot_first"
+    private const val KEY_ISLAND_SLOT_SECOND = "island_slot_second"
+    private const val KEY_CHIP_METRIC = "chip_metric_name"
     private const val KEY_AUTO_CONNECT = "auto_connect"
     private const val KEY_RANGE = "range_name"
     private const val KEY_RANGE_LEGACY = "range"
@@ -23,6 +27,12 @@ object AppSettings {
     enum class Language { SYSTEM, CHINESE, ENGLISH, JAPANESE }
     enum class ColorMode { SYSTEM, LIGHT, DARK }
     enum class ChartScaleMode { AUTO, FULL_RANGE }
+
+    /** Metrics selectable for the island/live-notification display slots. */
+    enum class NotificationMetric { VOLTAGE, CURRENT, POWER, DURATION }
+
+    /** Headline metric shown in the Live Updates status-bar chip (grid stays fixed). */
+    enum class ChipMetric { VOLTAGE, CURRENT, POWER }
 
     val RECORDING_DURATION_OPTIONS = listOf(1, 5, 10, 15, 20, 25, 30)
 
@@ -34,6 +44,14 @@ object AppSettings {
     var colorMode by mutableStateOf(ColorMode.SYSTEM)
         private set
     var notificationEnabled by mutableStateOf(true)
+        private set
+    var liveSurfaceEnabled by mutableStateOf(true)
+        private set
+    var islandSlotFirst by mutableStateOf(NotificationMetric.VOLTAGE)
+        private set
+    var islandSlotSecond by mutableStateOf(NotificationMetric.CURRENT)
+        private set
+    var chipMetric by mutableStateOf(ChipMetric.POWER)
         private set
     var autoConnect by mutableStateOf(true)
         private set
@@ -51,6 +69,15 @@ object AppSettings {
         language = loadEnum(KEY_LANGUAGE, KEY_LANGUAGE_LEGACY, Language.entries, Language.SYSTEM)
         colorMode = loadEnum(KEY_COLOR_MODE, KEY_COLOR_MODE_LEGACY, ColorMode.entries, ColorMode.SYSTEM)
         notificationEnabled = prefs?.getBoolean(KEY_NOTIFICATION_ENABLED, true) ?: true
+        liveSurfaceEnabled = prefs?.getBoolean(KEY_LIVE_SURFACE_ENABLED, true) ?: true
+        islandSlotFirst = loadEnum(KEY_ISLAND_SLOT_FIRST, "", NotificationMetric.entries, NotificationMetric.VOLTAGE)
+        islandSlotSecond = loadEnum(KEY_ISLAND_SLOT_SECOND, "", NotificationMetric.entries, NotificationMetric.CURRENT)
+        // The two island slots must always differ; fall back rather than showing one metric twice.
+        if (islandSlotSecond == islandSlotFirst) {
+            islandSlotSecond = NotificationMetric.entries.firstOrNull { it != islandSlotFirst }
+                ?: NotificationMetric.CURRENT
+        }
+        chipMetric = loadEnum(KEY_CHIP_METRIC, "", ChipMetric.entries, ChipMetric.POWER)
         autoConnect = prefs?.getBoolean(KEY_AUTO_CONNECT, true) ?: true
         range = loadEnum(KEY_RANGE, KEY_RANGE_LEGACY, RangeMode.entries, RangeMode.AUTO)
         chartScaleMode = loadEnum(KEY_CHART_SCALE_MODE, KEY_CHART_SCALE_MODE, ChartScaleMode.entries, ChartScaleMode.AUTO)
@@ -98,6 +125,26 @@ object AppSettings {
     fun updateNotificationEnabled(enabled: Boolean) {
         notificationEnabled = enabled
         prefs?.edit()?.putBoolean(KEY_NOTIFICATION_ENABLED, enabled)?.apply()
+    }
+
+    fun updateLiveSurfaceEnabled(enabled: Boolean) {
+        liveSurfaceEnabled = enabled
+        prefs?.edit()?.putBoolean(KEY_LIVE_SURFACE_ENABLED, enabled)?.apply()
+    }
+
+    /** The two island slots always hold distinct metrics — conflicting picks swap. */
+    fun updateIslandSlots(first: NotificationMetric, second: NotificationMetric) {
+        islandSlotFirst = first
+        islandSlotSecond = second
+        prefs?.edit()
+            ?.putString(KEY_ISLAND_SLOT_FIRST, first.name)
+            ?.putString(KEY_ISLAND_SLOT_SECOND, second.name)
+            ?.apply()
+    }
+
+    fun updateChipMetric(metric: ChipMetric) {
+        chipMetric = metric
+        prefs?.edit()?.putString(KEY_CHIP_METRIC, metric.name)?.apply()
     }
 
     fun updateAutoConnect(enabled: Boolean) {

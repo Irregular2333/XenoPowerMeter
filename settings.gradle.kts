@@ -35,5 +35,5 @@ rootProject.name = "XenoPowerMeter"
 include(":app")
 include(":backdrop")
 
-// miuix 使用 Maven Central 0.9.5-beta01（含 glass/blur 模块），无需源码集成。
+// miuix 使用 Maven Central 0.9.5-rc02（含 glass/blur 模块），无需源码集成。
 // 若需跟进上游 main 分支，可将依赖改为 includeBuild（AGP 9.5.1 + Gradle 9.9+）。

@@ -19,9 +19,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -41,7 +39,6 @@ import com.irregular.xenopowermeter.ui.BottomBarInset
 import com.irregular.xenopowermeter.ui.BottomBarTopEdge
 import com.irregular.xenopowermeter.ui.BottomMeltOverhang
 import com.irregular.xenopowermeter.ui.bottomEdgeContentFade
-import com.irregular.xenopowermeter.ui.BottomBarHeight
 import com.irregular.xenopowermeter.ui.PageEndGutter
 import com.irregular.xenopowermeter.ui.RailPageStart
 import com.irregular.xenopowermeter.ui.isTabletLandscape
@@ -457,6 +454,9 @@ private fun PortraitSettingsLayout(
             DisplaySectionTitle(stringResource(R.string.data_record))
             DataRecordCard(cardTextColor, valueColor, settingsButtonColor, viewModel, recorder, entryCount, duration, scope, snackbarHostState, context, permissionLauncher, saveBinLauncher, saveCsvLauncher, generateFileName)
 
+            DisplaySectionTitle(stringResource(R.string.settings_notification))
+            NotificationCard(cardTextColor, valueColor, permissionLauncher)
+
             DisplaySectionTitle(stringResource(R.string.calibration))
             CalibrationCard(settingsButtonColor, calibration, isConnected, viewModel)
         }
@@ -500,16 +500,19 @@ private fun LandscapeSettingsLayout(
                 DisplaySectionTitle(stringResource(R.string.display))
                 DisplayCard(cardTextColor, valueColor, viewModel)
 
-                DisplaySectionTitle(stringResource(R.string.data_record))
-                DataRecordCard(cardTextColor, valueColor, settingsButtonColor, viewModel, recorder, entryCount, duration, scope, snackbarHostState, context, permissionLauncher, saveBinLauncher, saveCsvLauncher, generateFileName)
+                DisplaySectionTitle(stringResource(R.string.calibration))
+                CalibrationCard(settingsButtonColor, calibration, isConnected, viewModel)
             }
 
             Column(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                DisplaySectionTitle(stringResource(R.string.calibration))
-                CalibrationCard(settingsButtonColor, calibration, isConnected, viewModel)
+                DisplaySectionTitle(stringResource(R.string.data_record))
+                DataRecordCard(cardTextColor, valueColor, settingsButtonColor, viewModel, recorder, entryCount, duration, scope, snackbarHostState, context, permissionLauncher, saveBinLauncher, saveCsvLauncher, generateFileName)
+
+                DisplaySectionTitle(stringResource(R.string.settings_notification))
+                NotificationCard(cardTextColor, valueColor, permissionLauncher)
             }
         }
     }
@@ -588,7 +591,6 @@ private fun DataRecordCard(
         Column {
             Column {
                 AutoConnectSetting(labelColor, valueColor)
-                NotificationSetting(labelColor, valueColor, permissionLauncher)
                 RecordingDurationLimitSetting(labelColor, valueColor)
 
                 // Pure read-outs, but still miuix-demo pressable rows: the
@@ -911,6 +913,136 @@ private fun ChartScaleModeSetting(
         selectedIndex = currentMode.ordinal,
         onSelectedIndexChange = { index ->
             AppSettings.updateChartScaleMode(AppSettings.ChartScaleMode.entries[index])
+        },
+        modifier = MiuixDisplayRowHeight,
+        insideMargin = MiuixRowInsideMargin
+    )
+}
+
+@Composable
+private fun NotificationCard(
+    labelColor: androidx.compose.ui.graphics.Color,
+    valueColor: androidx.compose.ui.graphics.Color,
+    permissionLauncher: androidx.activity.result.ActivityResultLauncher<String>
+) {
+    val cardColor = AppColors.cardColor()
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = cardColor)
+    ) {
+        Column {
+            NotificationSetting(labelColor, valueColor, permissionLauncher)
+            LiveSurfaceSetting(labelColor, valueColor)
+            IslandSlotSetting(primary = true, labelColor = labelColor, valueColor = valueColor)
+            IslandSlotSetting(primary = false, labelColor = labelColor, valueColor = valueColor)
+            ChipMetricSetting(labelColor, valueColor)
+        }
+    }
+}
+
+@Composable
+private fun LiveSurfaceSetting(
+    labelColor: androidx.compose.ui.graphics.Color,
+    valueColor: androidx.compose.ui.graphics.Color
+) {
+    val enabled = AppSettings.liveSurfaceEnabled
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(44.dp)
+            .clickable { AppSettings.updateLiveSurfaceEnabled(!enabled) }
+            .padding(horizontal = 16.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(stringResource(R.string.notification_live_surface), fontSize = 15.sp, color = labelColor)
+        Box(
+            modifier = Modifier.width(130.dp),
+            contentAlignment = Alignment.CenterEnd
+        ) {
+            MiuixSwitch(
+                checked = enabled,
+                onCheckedChange = { AppSettings.updateLiveSurfaceEnabled(it) },
+                colors = SwitchDefaults.switchColors(
+                    checkedThumbColor = androidx.compose.ui.graphics.Color.White,
+                    uncheckedThumbColor = androidx.compose.ui.graphics.Color.White,
+                    disabledCheckedThumbColor = androidx.compose.ui.graphics.Color.White,
+                    disabledUncheckedThumbColor = androidx.compose.ui.graphics.Color.White,
+                    checkedTrackColor = valueColor,
+                    uncheckedTrackColor = labelColor.copy(alpha = 0.3f)
+                )
+            )
+        }
+    }
+}
+
+/** Metric picker labels resolved in the in-app locale. */
+@Composable
+private fun notificationMetricLabels(): List<String> {
+    val ctx = AppSettings.localizedContext(LocalContext.current)
+    return AppSettings.NotificationMetric.entries.map { metric ->
+        when (metric) {
+            AppSettings.NotificationMetric.VOLTAGE -> ctx.getString(R.string.island_voltage_label)
+            AppSettings.NotificationMetric.CURRENT -> ctx.getString(R.string.island_current_label)
+            AppSettings.NotificationMetric.POWER -> ctx.getString(R.string.island_power_label)
+            AppSettings.NotificationMetric.DURATION -> ctx.getString(R.string.island_duration_label)
+        }
+    }
+}
+
+@Composable
+private fun IslandSlotSetting(
+    primary: Boolean,
+    labelColor: androidx.compose.ui.graphics.Color,
+    valueColor: androidx.compose.ui.graphics.Color
+) {
+    val items = notificationMetricLabels()
+    SettingsDropdownPreference(
+        title = stringResource(if (primary) R.string.island_slot_first else R.string.island_slot_second),
+        items = items,
+        selectedIndex = (if (primary) AppSettings.islandSlotFirst else AppSettings.islandSlotSecond).ordinal,
+        onSelectedIndexChange = { index ->
+            val chosen = AppSettings.NotificationMetric.entries[index]
+            // The two slots always stay distinct: picking the other slot's
+            // metric swaps the two instead of duplicating.
+            if (primary) {
+                if (chosen == AppSettings.islandSlotSecond) {
+                    AppSettings.updateIslandSlots(chosen, AppSettings.islandSlotFirst)
+                } else {
+                    AppSettings.updateIslandSlots(chosen, AppSettings.islandSlotSecond)
+                }
+            } else {
+                if (chosen == AppSettings.islandSlotFirst) {
+                    AppSettings.updateIslandSlots(AppSettings.islandSlotSecond, chosen)
+                } else {
+                    AppSettings.updateIslandSlots(AppSettings.islandSlotFirst, chosen)
+                }
+            }
+        },
+        modifier = MiuixDisplayRowHeight,
+        insideMargin = MiuixRowInsideMargin
+    )
+}
+
+@Composable
+private fun ChipMetricSetting(
+    labelColor: androidx.compose.ui.graphics.Color,
+    valueColor: androidx.compose.ui.graphics.Color
+) {
+    val ctx = AppSettings.localizedContext(LocalContext.current)
+    val items = AppSettings.ChipMetric.entries.map { metric ->
+        when (metric) {
+            AppSettings.ChipMetric.VOLTAGE -> ctx.getString(R.string.island_voltage_label)
+            AppSettings.ChipMetric.CURRENT -> ctx.getString(R.string.island_current_label)
+            AppSettings.ChipMetric.POWER -> ctx.getString(R.string.island_power_label)
+        }
+    }
+    SettingsDropdownPreference(
+        title = stringResource(R.string.chip_metric_label),
+        items = items,
+        selectedIndex = AppSettings.chipMetric.ordinal,
+        onSelectedIndexChange = { index ->
+            AppSettings.updateChipMetric(AppSettings.ChipMetric.entries[index])
         },
         modifier = MiuixDisplayRowHeight,
         insideMargin = MiuixRowInsideMargin

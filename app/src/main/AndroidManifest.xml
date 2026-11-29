@@ -3,6 +3,10 @@
 
     <uses-feature android:name="android.hardware.usb.host" android:required="true" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Google Live Updates (Android 16 QPR1+ promoted ongoing notifications):
+         normal manifest permission, no runtime grant. Without it the system
+         refuses to promote even a correctly-built notification. -->
+    <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />
     <!-- Recording foreground service: keeps the USB sample stream alive while
          the activity is backgrounded. The service reuses the live-measurement
          notification (same id), so no second tray entry exists. -->

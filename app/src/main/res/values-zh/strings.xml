@@ -25,7 +25,6 @@
     <string name="recording_value">%d 条</string>
     <string name="record_duration_label">记录时长</string>
     <string name="duration_value">%.2fs</string>
-    <string name="export_recorded_data">导出已记录的数据</string>
     <string name="export_data">导出数据</string>
     <string name="export_option_bin">导出 .bin 文件</string>
     <string name="export_option_csv">导出 .csv 文件</string>
@@ -87,7 +86,6 @@
     <!-- Export -->
     <string name="export_need_pause">请先停止记录再导出</string>
     <string name="clear_confirm_title">清除数据</string>
-    <string name="clear_confirm_message">确定要清除所有录制数据吗？</string>
     <string name="clear_recorded_data_confirm">确定要清除所有已记录的数据吗？此操作不可撤销。</string>
     <string name="confirm_clear">确认清除</string>
     <string name="cancel">取消</string>
@@ -102,6 +100,13 @@
     <string name="back">返回</string>
 
     <!-- Changelog entries. One array per release, read by ChangelogScreen. -->
+    <string-array name="changelog_2_2_3">
+        <item>新增通知相关设置</item>
+        <item>新增支持 Google Live Updates</item>
+        <item>优化了应用的流畅度</item>
+        <item>优化了录制期间应用内的提示</item>
+        <item>更新 miuix 与 Glasmio 组件库</item>
+    </string-array>
     <string-array name="changelog_2_2_2">
         <item>优化深色模式的显示效果</item>
         <item>引入 miuix 组件库</item>
@@ -189,8 +194,8 @@
     <string name="github_power_pico">Power-Pico</string>
     <string name="github_nexio_schedule">NexioSchedule</string>
     <string name="github_liquid_glass">Android Liquid Glass</string>
-    <string name="github_glasmio">Glasmio</string>
-    <string name="github_miuix">miuix</string>
+    <string name="github_glasmio">Glasmio Compose</string>
+    <string name="github_miuix">miuix Compose</string>
     <string name="jrpg_thanks">陪伴我大学生活的JRPG们</string>
     <string name="and_also">以及</string>
     <string name="island_open_app">打开应用</string>
@@ -200,6 +205,15 @@
     <string name="island_status_monitoring">监控中</string>
     <string name="island_voltage_label">电压</string>
     <string name="island_current_label">电流</string>
+    <string name="island_power_label">功率</string>
+    <string name="island_duration_label">时长</string>
+
+    <!-- Notification settings section -->
+    <string name="settings_notification">通知</string>
+    <string name="notification_live_surface">超级岛/实时更新通知</string>
+    <string name="island_slot_first">超级岛显示·主位</string>
+    <string name="island_slot_second">超级岛显示·次位</string>
+    <string name="chip_metric_label">实时更新通知·外显数据</string>
     <!-- Bottom navigation -->
     <string name="nav_home">首页</string>
     <string name="nav_settings">设置</string>

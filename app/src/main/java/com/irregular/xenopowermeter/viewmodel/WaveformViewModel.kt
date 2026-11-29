@@ -433,7 +433,6 @@ class WaveformViewModel(application: Application) : AndroidViewModel(application
                 voltage = _currentVoltage.value,
                 current = _currentCurrent.value,
                 power = _currentVoltage.value * _currentCurrent.value / 1_000_000f,
-                avgPower = _averagePower.value,
                 isRecording = true
             )
         } catch (e: Exception) {

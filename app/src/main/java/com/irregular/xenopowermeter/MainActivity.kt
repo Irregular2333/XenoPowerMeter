@@ -50,11 +50,9 @@ import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
-import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
-import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.lerp
@@ -73,7 +71,6 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -97,7 +94,6 @@ import com.irregular.xenopowermeter.ui.GlassRimHighlight
 import com.irregular.xenopowermeter.ui.RecordingRimHighlight
 import com.irregular.xenopowermeter.ui.isTabletLandscape
 import com.irregular.xenopowermeter.ui.PageEndGutter
-import com.irregular.xenopowermeter.ui.RailActionCount
 import com.irregular.xenopowermeter.ui.RailActionGap
 import com.irregular.xenopowermeter.ui.RailActionStack
 import com.irregular.xenopowermeter.ui.RailInset
@@ -857,18 +853,20 @@ fun XenoPowerApp(usbAttachEvents: MutableStateFlow<Boolean>) {
                     animationSpec = tween(durationMillis = 500),
                     label = "railRecordIconTint"
                 )
-                // The red target keeps the circle's own translucency, so the
-                // recording disc stays as see-through as its teal siblings.
-                val recordSurfaceColor = lerp(
-                    barSurfaceColor,
-                    Color(0xFFE53935).copy(alpha = barSurfaceColor.alpha),
-                    0.62f
-                )
+                // Same red as the portrait record pill: the OPAQUE bar colour
+                // mixed 62% toward E53935, with no extra alpha — the recording
+                // disc ends fully opaque like the pill's solid surface, so both
+                // orientations show one identical recording colour. (The old
+                // translucent target kept the circle's 0.58 alpha and mixed
+                // toward pure red, which read lighter and pinker than the
+                // pill.) The cross-fade also raises the translucent teal base
+                // to full opacity on the way to the red.
+                val recordRed = lerp(AppColors.barColor(), Color(0xFFE53935), 0.62f)
                 val recordCircleSurface = remember(
-                    backdrop, barSurfaceColor, glassEffects, recordTransition, isRecording
+                    backdrop, recordRed, glassEffects, recordTransition, isRecording
                 ) {
                     circleGlass(
-                        lerp(barSurfaceColor, recordSurfaceColor, recordTransition),
+                        lerp(barSurfaceColor, recordRed, recordTransition),
                         highlight = if (isRecording) RecordingRimHighlight else GlassRimHighlight
                     )
                 }

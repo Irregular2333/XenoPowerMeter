@@ -58,7 +58,8 @@ app/src/
 │   │   ├── TabletLayout.kt                   // 平板设备判断与横竖屏布局切换
 │   │   ├── main/
 │   │   │   ├── MainScreen.kt                 // 主界面(波形图表/测量数据/网格渲染)
-│   │   │   └── ChartAxis.kt                  // 图表坐标轴(刻度计算与轴标签绘制)
+│   │   │   ├── ChartAxis.kt                  // 图表坐标轴(刻度计算与轴标签绘制)
+│   │   │   └── ChartTunePopup.kt             // 首页图表快捷设置(级联玻璃弹层)
 │   │   ├── settings/
 │   │   │   ├── SettingsScreen.kt             // 设置页(采样/校准/显示项配置)
 │   │   │   ├── SettingsDropdownPreference.kt // miuix组件库
@@ -95,7 +96,7 @@ app/src/
 │   └── notification/
 │       ├── IslandHelper.kt                   // 通知通道管理、小米HyperOS超级岛适配
 │       ├── LiveNotificationRouter.kt         // Live Updates通知路由
-│       └── RecordingForegroundService.kt     // 录制期前台服务
+│       └── ConnectionForegroundService.kt    // 连接期保活前台服务
 └── test/java/com/irregular/xenopowermeter/   // 单元测试
     ├── data/
     │   ├── usb/                              // Crc16/FrameDemuxer/ProtocolParser/

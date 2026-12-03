@@ -3,6 +3,7 @@ package com.irregular.xenopowermeter.ui
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.navigationBars
@@ -13,6 +14,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+
+import com.irregular.xenopowermeter.AppSettings
 
 /**
  * Single source of truth for the bottom inset the floating bar is anchored to.
@@ -66,6 +69,14 @@ internal val BottomBarTopEdge: Dp
 internal val BottomMeltOverhang: Dp = 16.dp
 
 /**
+ * Which edge the landscape rail docks to: the window's start edge (default)
+ * or its end edge — the "rail position" setting. Everything rail-derived
+ * below reads this so the whole landscape frame mirrors as one.
+ */
+internal val RailOnStart: Boolean
+    @Composable get() = AppSettings.railPosition == AppSettings.RailPosition.START
+
+/**
  * Landscape counterpart of the pill: the same slab of glass, stood on its end
  * and hung off the window's start edge. Everything below is the vertical
  * layout's measurement with the axes swapped, so the rail and the pill can
@@ -74,7 +85,7 @@ internal val BottomMeltOverhang: Dp = 16.dp
 internal val RailInset: WindowInsets
     @Composable get() = WindowInsets.navigationBars
         .union(WindowInsets.displayCutout)
-        .only(WindowInsetsSides.Start)
+        .only(if (RailOnStart) WindowInsetsSides.Start else WindowInsetsSides.End)
 
 /**
  * Landscape only: the strip at the top of the window the rail must not treat
@@ -107,13 +118,18 @@ internal val RailLength: Dp = 260.dp
 internal val RailLift: Dp = 8.dp
 
 /**
- * Distance from the window's start edge to the rail's far edge — what a page
+ * Distance from the rail's window edge to the rail's far edge — what a page
  * has to clear so nothing parks under the glass. Read in the layout direction
- * so the rail and the content inset mirror together.
+ * so the rail and the content inset mirror together (and with the rail on the
+ * other side, the mirrored inset follows it there too).
  */
 internal val RailEndEdge: Dp
-    @Composable get() = RailInset.asPaddingValues()
-        .calculateStartPadding(LocalLayoutDirection.current) + RailLift + RailThickness
+    @Composable get() {
+        val values = RailInset.asPaddingValues()
+        val direction = LocalLayoutDirection.current
+        return (if (RailOnStart) values.calculateStartPadding(direction)
+               else values.calculateEndPadding(direction)) + RailLift + RailThickness
+    }
 
 /**
  * Air between the rail and the page content.
@@ -129,9 +145,26 @@ internal val RailPageGutter: Dp = 8.dp
 /**
  * Where page content begins in landscape, measured from the window's start
  * edge. Single source of truth for Main / Settings / About: rail, then gutter.
+ * Mirrors with the rail — and collapses to the portrait gutter outside the
+ * tablet-landscape layout, so the setting can't leak into portrait.
  */
 internal val RailPageStart: Dp
-    @Composable get() = RailEndEdge + RailPageGutter
+    @Composable get() = when {
+        !isTabletLandscape() -> PageEndGutter
+        RailOnStart -> RailEndEdge + RailPageGutter
+        else -> PageEndGutter
+    }
+
+/**
+ * Where page content ends in landscape, measured back from the window's end
+ * edge — the mirror twin of [RailPageStart], with the same portrait guard.
+ */
+internal val RailPageEnd: Dp
+    @Composable get() = when {
+        !isTabletLandscape() -> PageEndGutter
+        RailOnStart -> PageEndGutter
+        else -> RailEndEdge + RailPageGutter
+    }
 
 /**
  * Trailing gutter shared by the pages. Landscape mirrors the start side's
@@ -142,13 +175,13 @@ internal val PageEndGutter: Dp
     @Composable get() = if (isTabletLandscape()) RailPageGutter else 16.dp
 
 /**
- * Landscape-only: the action circles (connect / clear / record) hang below
- * the rail as part of the same slab of glass — the reference project's
- * "trailing circle" idea rotated onto the vertical rail.
+ * Landscape-only: the action circles (chart settings / connect / clear /
+ * record) hang above the rail as part of the same slab of glass — the
+ * reference project's "trailing circle" idea rotated onto the vertical rail.
  */
 internal val RailActionGap: Dp = 10.dp
 
-internal const val RailActionCount = 3
+internal const val RailActionCount = 4
 
 /**
  * Height of the circle stack above the capsule: the circles themselves plus

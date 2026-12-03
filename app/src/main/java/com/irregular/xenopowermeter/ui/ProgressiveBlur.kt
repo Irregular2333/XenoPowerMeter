@@ -2,13 +2,20 @@ package com.irregular.xenopowermeter.ui
 
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridState
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.BlendMode
@@ -17,9 +24,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.BackdropEffectScope
 import com.kyant.backdrop.drawPlainBackdrop
@@ -423,4 +433,54 @@ fun ProgressiveBottomBlur(
                 smooth = true
             )
     )
+}
+
+/**
+ * Page name floating in the top blur band, shown once content has actually
+ * slid underneath: the blurred strip alone doesn't say WHICH page you are on,
+ * so a small icon plus the page name fade in at the band's leading edge as
+ * the scroll settles. Driven by the same [progress] the band itself uses —
+ * it appears with the material, not on top of the resting page.
+ *
+ * Must be composed AFTER the band's [ProgressiveTopBlur] in the same Box, so
+ * the label sits above the blur and stays sharp.
+ */
+@Composable
+fun ScrollPageTitle(
+    progress: State<Float>,
+    icon: ImageVector,
+    label: String,
+    color: Color,
+    modifier: Modifier = Modifier
+) {
+    // Appears over the second half of the band's fade-in: the material is
+    // already mostly there before the text starts arriving, so the label
+    // never reads as if it materialised out of nothing.
+    val reveal = ((progress.value - 0.5f) / 0.4f).coerceIn(0f, 1f)
+    Row(
+        modifier = modifier.graphicsLayer {
+            alpha = reveal
+            // A short slide up with the fade, so the title settles into the
+            // band instead of popping into place.
+            translationY = (1f - reveal) * 6.dp.toPx()
+        },
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = color,
+            modifier = Modifier.size(18.dp)
+        )
+        Spacer(Modifier.width(6.dp))
+        Text(
+            text = label,
+            // Same size and weight as the pages' section titles (18sp Bold):
+            // the floating label is the page's title, just parked in the band.
+            fontSize = 18.sp,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = 0.2.sp,
+            color = color
+        )
+    }
 }

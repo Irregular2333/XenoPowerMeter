@@ -19,6 +19,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -33,13 +34,13 @@ import top.yukonga.miuix.kmp.basic.SwitchDefaults
 import com.irregular.xenopowermeter.AppSettings
 import com.irregular.xenopowermeter.R
 import com.irregular.xenopowermeter.data.model.RangeMode
-import com.irregular.xenopowermeter.notification.IslandHelper
-import com.irregular.xenopowermeter.notification.RecordingForegroundService
+
 import com.irregular.xenopowermeter.ui.BottomBarInset
 import com.irregular.xenopowermeter.ui.BottomBarTopEdge
 import com.irregular.xenopowermeter.ui.BottomMeltOverhang
 import com.irregular.xenopowermeter.ui.bottomEdgeContentFade
-import com.irregular.xenopowermeter.ui.PageEndGutter
+import com.irregular.xenopowermeter.ui.RailPageEnd
+import com.irregular.xenopowermeter.ui.RailPageStart
 import com.irregular.xenopowermeter.ui.RailPageStart
 import com.irregular.xenopowermeter.ui.isTabletLandscape
 import com.irregular.xenopowermeter.ui.theme.AppColors
@@ -47,6 +48,7 @@ import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.irregular.xenopowermeter.ui.ProgressiveBottomBlur
 import com.irregular.xenopowermeter.ui.ProgressiveTopBlur
+import com.irregular.xenopowermeter.ui.ScrollPageTitle
 import com.irregular.xenopowermeter.ui.TopBarSkirt
 import com.irregular.xenopowermeter.ui.rememberTopEdgeProgress
 import com.irregular.xenopowermeter.ui.scrollEdgeContentFade
@@ -287,7 +289,7 @@ fun SettingsScreen(viewModel: WaveformViewModel) {
             modifier = if (isLandscape) {
                 Modifier
                     .align(Alignment.BottomStart)
-                    .padding(start = RailPageStart, bottom = 16.dp)
+                    .padding(start = RailPageStart, end = RailPageEnd, bottom = 16.dp)
             } else {
                 Modifier
                     .align(Alignment.BottomCenter)
@@ -388,7 +390,7 @@ private fun ScrollableSettingsPage(
                     }
                 )
                 .verticalScroll(scrollState)
-                .padding(start = contentStart, end = PageEndGutter)
+                .padding(start = contentStart, end = RailPageEnd)
         ) {
             Spacer(Modifier.height(contentTopSpace))
             content()
@@ -415,6 +417,22 @@ private fun ScrollableSettingsPage(
             modifier = Modifier.align(Alignment.TopCenter),
             bandHeight = topMaterialHeight,
             maxBlur = 18.dp
+        )
+
+        // Page name in the band once content has slid underneath — the blur
+        // strip alone doesn't say which page you are on. Composed after the
+        // band so it stays sharp on top of the blur.
+        ScrollPageTitle(
+            progress = topEdgeProgress,
+            icon = Icons.Default.Settings,
+            label = stringResource(R.string.nav_settings),
+            color = MaterialTheme.colorScheme.onBackground,
+            modifier = Modifier
+                .align(Alignment.TopStart)
+                // Same leading edge as the section titles below: they sit
+                // directly on the column's contentStart, so this label must
+                // too — not the cards' inner 16dp inset.
+                .padding(top = statusBarTop + 8.dp, start = contentStart)
         )
     }
 }
@@ -448,16 +466,19 @@ private fun PortraitSettingsLayout(
         ) {
             val valueColor = AppColors.linkColor()
 
-            DisplaySectionTitle(stringResource(R.string.display))
+            DisplaySectionTitle(stringResource(R.string.display), Icons.Default.Palette)
             DisplayCard(cardTextColor, valueColor, viewModel)
 
-            DisplaySectionTitle(stringResource(R.string.data_record))
+            DisplaySectionTitle(stringResource(R.string.chart_display), Icons.Default.ShowChart)
+            ChartDisplayCard(cardTextColor, valueColor)
+
+            DisplaySectionTitle(stringResource(R.string.data_record), Icons.Default.Usb)
             DataRecordCard(cardTextColor, valueColor, settingsButtonColor, viewModel, recorder, entryCount, duration, scope, snackbarHostState, context, permissionLauncher, saveBinLauncher, saveCsvLauncher, generateFileName)
 
-            DisplaySectionTitle(stringResource(R.string.settings_notification))
+            DisplaySectionTitle(stringResource(R.string.settings_notification), Icons.Default.Notifications)
             NotificationCard(cardTextColor, valueColor, permissionLauncher)
 
-            DisplaySectionTitle(stringResource(R.string.calibration))
+            DisplaySectionTitle(stringResource(R.string.calibration), Icons.Default.Straighten)
             CalibrationCard(settingsButtonColor, calibration, isConnected, viewModel)
         }
     }
@@ -497,10 +518,13 @@ private fun LandscapeSettingsLayout(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                DisplaySectionTitle(stringResource(R.string.display))
+                DisplaySectionTitle(stringResource(R.string.display), Icons.Default.Palette)
                 DisplayCard(cardTextColor, valueColor, viewModel)
 
-                DisplaySectionTitle(stringResource(R.string.calibration))
+                DisplaySectionTitle(stringResource(R.string.chart_display), Icons.Default.ShowChart)
+                ChartDisplayCard(cardTextColor, valueColor)
+
+                DisplaySectionTitle(stringResource(R.string.calibration), Icons.Default.Straighten)
                 CalibrationCard(settingsButtonColor, calibration, isConnected, viewModel)
             }
 
@@ -508,10 +532,10 @@ private fun LandscapeSettingsLayout(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                DisplaySectionTitle(stringResource(R.string.data_record))
+                DisplaySectionTitle(stringResource(R.string.data_record), Icons.Default.Usb)
                 DataRecordCard(cardTextColor, valueColor, settingsButtonColor, viewModel, recorder, entryCount, duration, scope, snackbarHostState, context, permissionLauncher, saveBinLauncher, saveCsvLauncher, generateFileName)
 
-                DisplaySectionTitle(stringResource(R.string.settings_notification))
+                DisplaySectionTitle(stringResource(R.string.settings_notification), Icons.Default.Notifications)
                 NotificationCard(cardTextColor, valueColor, permissionLauncher)
             }
         }
@@ -519,13 +543,24 @@ private fun LandscapeSettingsLayout(
 }
 
 @Composable
-private fun DisplaySectionTitle(title: String) {
-    Text(
-        text = title,
-        fontSize = 18.sp,
-        fontWeight = FontWeight.Bold,
-        color = MaterialTheme.colorScheme.onBackground
-    )
+private fun DisplaySectionTitle(title: String, icon: ImageVector) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            // A touch softer than the title so the glyph reads as a tag, not
+            // a second headline.
+            tint = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.75f),
+            modifier = Modifier.size(17.dp)
+        )
+        Spacer(Modifier.width(7.dp))
+        Text(
+            text = title,
+            fontSize = 18.sp,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onBackground
+        )
+    }
 }
 
 @Composable
@@ -541,9 +576,9 @@ private fun DisplayCard(
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(containerColor = cardColor)
     ) {
-        // No padding at all: the four rows span the full card and each is
-        // exactly one quarter of the card height, so the miuix press
-        // highlight covers a perfect quarter of the card, clipped to the
+        // No padding at all: the rows span the full card and each is
+        // exactly one half of the card height, so the miuix press
+        // highlight covers a perfect half of the card, clipped to the
         // rounded corners. Rows inset their own content by 16dp
         // (MiuixRowInsideMargin).
         Column {
@@ -551,8 +586,33 @@ private fun DisplayCard(
             // picked, so none of it announces itself with a snackbar.
             LanguageSetting(labelColor, valueColor)
             ColorModeSetting(labelColor, valueColor)
+            RailPositionSetting(labelColor, valueColor)
+        }
+    }
+}
+
+/**
+ * Chart display preferences — the same three rows the home screen's
+ * chart-tune panel writes, kept in sync by construction since both go
+ * through [AppSettings].
+ */
+@Composable
+private fun ChartDisplayCard(
+    labelColor: androidx.compose.ui.graphics.Color,
+    valueColor: androidx.compose.ui.graphics.Color
+) {
+    val cardColor = AppColors.cardColor()
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = cardColor)
+    ) {
+        // Same recipe as DisplayCard: no card padding, rows span the full
+        // card width at a uniform 44dp and inset their own content by 16dp.
+        Column {
             ChartScaleModeSetting(labelColor, valueColor)
-            RangeSetting(labelColor, valueColor) { range -> viewModel.setRange(range) }
+            ChartAxisSetting(primary = true, labelColor = labelColor, valueColor = valueColor)
+            ChartAxisSetting(primary = false, labelColor = labelColor, valueColor = valueColor)
+            ChartQuickToggleSetting(labelColor, valueColor)
         }
     }
 }
@@ -591,6 +651,9 @@ private fun DataRecordCard(
         Column {
             Column {
                 AutoConnectSetting(labelColor, valueColor)
+                // The range is a device-side concern (it drives what the meter
+                // is told to measure), so it lives on the device card now.
+                RangeSetting(labelColor, valueColor) { range -> viewModel.setRange(range) }
                 RecordingDurationLimitSetting(labelColor, valueColor)
 
                 // Pure read-outs, but still miuix-demo pressable rows: the
@@ -841,9 +904,9 @@ private val MiuixRowInsideMargin = androidx.compose.foundation.layout.PaddingVal
 )
 
 /**
- * Display card rows: exactly one quarter of the card each (card height is
- * 4 x 44dp = 176dp), so the press highlight covers exactly a quarter of the
- * card. Also the uniform row height for the Device and Calibration cards.
+ * Uniform 44dp height for the dropdown/switch preference rows. The card
+ * comments (e.g. DisplayCard) describe how the miuix press highlight covers
+ * a uniform fraction of the card given this height.
  */
 private val MiuixDisplayRowHeight = Modifier.height(44.dp)
 
@@ -897,6 +960,29 @@ private fun ColorModeSetting(
 }
 
 @Composable
+private fun RailPositionSetting(
+    labelColor: androidx.compose.ui.graphics.Color,
+    valueColor: androidx.compose.ui.graphics.Color
+) {
+    val localizedCtx = AppSettings.localizedContext(LocalContext.current)
+    val currentPosition = AppSettings.railPosition
+
+    SettingsDropdownPreference(
+        title = stringResource(R.string.rail_position),
+        items = listOf(
+            localizedCtx.getString(R.string.rail_left),
+            localizedCtx.getString(R.string.rail_right)
+        ),
+        selectedIndex = currentPosition.ordinal,
+        onSelectedIndexChange = { index ->
+            AppSettings.updateRailPosition(AppSettings.RailPosition.entries[index])
+        },
+        modifier = MiuixDisplayRowHeight,
+        insideMargin = MiuixRowInsideMargin
+    )
+}
+
+@Composable
 private fun ChartScaleModeSetting(
     labelColor: androidx.compose.ui.graphics.Color,
     valueColor: androidx.compose.ui.graphics.Color
@@ -917,6 +1003,90 @@ private fun ChartScaleModeSetting(
         modifier = MiuixDisplayRowHeight,
         insideMargin = MiuixRowInsideMargin
     )
+}
+
+@Composable
+private fun ChartAxisSetting(
+    primary: Boolean,
+    labelColor: androidx.compose.ui.graphics.Color,
+    valueColor: androidx.compose.ui.graphics.Color
+) {
+    val localizedCtx = AppSettings.localizedContext(LocalContext.current)
+    val items = AppSettings.ChartAxisMetric.entries.map { metric ->
+        when (metric) {
+            AppSettings.ChartAxisMetric.VOLTAGE -> localizedCtx.getString(R.string.island_voltage_label)
+            AppSettings.ChartAxisMetric.CURRENT -> localizedCtx.getString(R.string.island_current_label)
+            AppSettings.ChartAxisMetric.POWER -> localizedCtx.getString(R.string.island_power_label)
+            AppSettings.ChartAxisMetric.NONE -> localizedCtx.getString(R.string.chart_axis_none)
+        }
+    }
+    SettingsDropdownPreference(
+        title = stringResource(if (primary) R.string.chart_axis_left else R.string.chart_axis_right),
+        items = items,
+        selectedIndex = (if (primary) AppSettings.chartAxisLeft else AppSettings.chartAxisRight).ordinal,
+        onSelectedIndexChange = { index ->
+            val chosen = AppSettings.ChartAxisMetric.entries[index]
+            // The two axes always stay distinct: picking the other side's
+            // metric swaps the two instead of duplicating it.
+            if (primary) {
+                if (chosen == AppSettings.chartAxisRight) {
+                    AppSettings.updateChartAxes(chosen, AppSettings.chartAxisLeft)
+                } else {
+                    AppSettings.updateChartAxes(chosen, AppSettings.chartAxisRight)
+                }
+            } else {
+                if (chosen == AppSettings.chartAxisLeft) {
+                    AppSettings.updateChartAxes(AppSettings.chartAxisRight, chosen)
+                } else {
+                    AppSettings.updateChartAxes(AppSettings.chartAxisLeft, chosen)
+                }
+            }
+        },
+        modifier = MiuixDisplayRowHeight,
+        insideMargin = MiuixRowInsideMargin
+    )
+}
+
+/**
+ * Whether the home screen shows the chart-tune quick button at all (the disc
+ * beside the bottom bar / the rail's first circle). Same switch-row recipe as
+ * the other boolean preferences: the whole line toggles, the MiuixSwitch on
+ * the right mirrors the state.
+ */
+@Composable
+private fun ChartQuickToggleSetting(
+    labelColor: androidx.compose.ui.graphics.Color,
+    valueColor: androidx.compose.ui.graphics.Color
+) {
+    val enabled = AppSettings.chartTuneButtonEnabled
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(44.dp)
+            .clickable { AppSettings.updateChartTuneButtonEnabled(!enabled) }
+            .padding(horizontal = 16.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(stringResource(R.string.chart_quick_toggle), fontSize = 15.sp, color = labelColor)
+        Box(
+            modifier = Modifier.width(130.dp),
+            contentAlignment = Alignment.CenterEnd
+        ) {
+            MiuixSwitch(
+                checked = enabled,
+                onCheckedChange = { AppSettings.updateChartTuneButtonEnabled(it) },
+                colors = SwitchDefaults.switchColors(
+                    checkedThumbColor = androidx.compose.ui.graphics.Color.White,
+                    uncheckedThumbColor = androidx.compose.ui.graphics.Color.White,
+                    disabledCheckedThumbColor = androidx.compose.ui.graphics.Color.White,
+                    disabledUncheckedThumbColor = androidx.compose.ui.graphics.Color.White,
+                    checkedTrackColor = valueColor,
+                    uncheckedTrackColor = labelColor.copy(alpha = 0.3f)
+                )
+            )
+        }
+    }
 }
 
 @Composable
@@ -1060,7 +1230,9 @@ private fun NotificationSetting(
 
     // Shared toggle target: the row click and the switch itself both funnel
     // through here, so pressing anywhere on the line behaves the same
-    // (permission ask on turn-on, service teardown on turn-off).
+    // (permission ask on turn-on). The keep-alive service only exists while
+    // a recording runs, so a preference flip needs no service interaction:
+    // the next 1 Hz sample tick re-evaluates what (if anything) is pushed.
     val toggleNotification: (Boolean) -> Unit = { turnOn ->
         if (turnOn) {
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
@@ -1073,11 +1245,6 @@ private fun NotificationSetting(
             }
         } else {
             AppSettings.updateNotificationEnabled(false)
-            IslandHelper.cancelNotification(context)
-            // Without a notification the service has nothing to
-            // anchor on, and Android would swap in its own
-            // "app is running in background" notice instead.
-            RecordingForegroundService.stop(context)
         }
     }
 
@@ -1195,9 +1362,10 @@ private fun RangeSetting(
         },
         selectedIndex = currentRange.ordinal,
         onSelectedIndexChange = { index ->
-            val mode = RangeMode.entries[index]
-            AppSettings.updateRange(mode)
-            onRangeChange(mode)
+            // Persistence and the device push live in the ViewModel: it owns
+            // the rollback / device-truth correction, so the dropdown must
+            // not write AppSettings.range directly.
+            onRangeChange(RangeMode.entries[index])
         },
         modifier = MiuixDisplayRowHeight,
         insideMargin = MiuixRowInsideMargin

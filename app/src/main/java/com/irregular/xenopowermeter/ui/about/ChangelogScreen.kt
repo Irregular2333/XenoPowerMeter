@@ -97,7 +97,8 @@ private data class ChangelogRelease(
 
 /** Newest first — the newest card sits at the top of the page. */
 private val changelogReleases = listOf(
-    ChangelogRelease("2.2.3", R.array.changelog_2_2_3, isLatest = true),
+    ChangelogRelease("2.2.4", R.array.changelog_2_2_4, isLatest = true),
+    ChangelogRelease("2.2.3", R.array.changelog_2_2_3),
     ChangelogRelease("2.2.2", R.array.changelog_2_2_2),
     ChangelogRelease("2.2.1", R.array.changelog_2_2_1),
     ChangelogRelease("2.2.0", R.array.changelog_2_2_0),

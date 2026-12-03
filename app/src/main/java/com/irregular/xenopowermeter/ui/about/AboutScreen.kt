@@ -14,6 +14,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowForward
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -23,6 +26,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -41,7 +45,8 @@ import com.irregular.xenopowermeter.R
 import com.irregular.xenopowermeter.ui.BottomBarTopEdge
 import com.irregular.xenopowermeter.ui.BottomMeltOverhang
 import com.irregular.xenopowermeter.ui.bottomEdgeContentFade
-import com.irregular.xenopowermeter.ui.PageEndGutter
+import com.irregular.xenopowermeter.ui.RailPageEnd
+import com.irregular.xenopowermeter.ui.RailPageStart
 import com.irregular.xenopowermeter.ui.RailPageStart
 import com.irregular.xenopowermeter.ui.isTabletLandscape
 import com.irregular.xenopowermeter.ui.theme.AppColors
@@ -50,6 +55,7 @@ import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.irregular.xenopowermeter.ui.ProgressiveBottomBlur
 import com.irregular.xenopowermeter.ui.ProgressiveTopBlur
+import com.irregular.xenopowermeter.ui.ScrollPageTitle
 import com.irregular.xenopowermeter.ui.TopBarMaterialHeight
 import com.irregular.xenopowermeter.ui.TopBarSkirt
 import com.irregular.xenopowermeter.ui.rememberTopEdgeProgress
@@ -130,6 +136,10 @@ private fun AboutPage(
     val pageBackdrop = rememberLayerBackdrop()
     // The material only exists while content has actually slid under the photo.
     val topEdgeProgress = rememberTopEdgeProgress(scrollState)
+    // Shorter than the shared 56dp: this band only ever blurs a sliver of
+    // content sliding under the photo, and the page-title label lives inside
+    // it — 44dp is enough to cover the label without smearing extra rows.
+    val topMaterialHeight = TopBarMaterialHeight - 12.dp
 
     // Landscape puts the bar on the start edge, so the cards clear it
     // sideways and the bottom is free again. Same shared start edge as Main
@@ -154,7 +164,7 @@ private fun AboutPage(
                     if (!isLandscape) {
                         Modifier.scrollEdgeContentFade(
                             progress = { topEdgeProgress.value },
-                            headerHeight = imageHeightDp + TopBarMaterialHeight + TopBarSkirt,
+                            headerHeight = imageHeightDp + topMaterialHeight + TopBarSkirt,
                             headerTop = imageHeightDp
                         )
                     } else {
@@ -180,7 +190,7 @@ private fun AboutPage(
             Spacer(modifier = Modifier.height(imageHeightDp + 16.dp))
 
             Column(
-                modifier = Modifier.padding(start = contentStart, end = PageEndGutter),
+                modifier = Modifier.padding(start = contentStart, end = RailPageEnd),
                 content = content
             )
 
@@ -208,8 +218,24 @@ private fun AboutPage(
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .padding(top = imageHeightDp),
-            bandHeight = TopBarMaterialHeight,
+            bandHeight = topMaterialHeight,
             maxBlur = 18.dp
+        )
+
+        // Page name inside the band once content has slid underneath. Composed
+        // after the band so it stays sharp; vertically centred in the strip.
+        ScrollPageTitle(
+            progress = topEdgeProgress,
+            icon = Icons.Default.Info,
+            label = stringResource(R.string.nav_about),
+            color = MaterialTheme.colorScheme.onBackground,
+            modifier = Modifier
+                .align(Alignment.TopStart)
+                .padding(
+                    top = imageHeightDp + (topMaterialHeight - 24.dp) / 2,
+                    // Same leading edge as the section titles below.
+                    start = contentStart
+                )
         )
 
         // In landscape the photo joins the content grid: it starts on the same
@@ -222,7 +248,7 @@ private fun AboutPage(
             if (isLandscape) {
                 Modifier
                     .align(Alignment.TopCenter)
-                    .padding(start = contentStart, end = PageEndGutter)
+                    .padding(start = contentStart, end = RailPageEnd)
             } else {
                 Modifier.align(Alignment.TopCenter)
             }
@@ -266,10 +292,10 @@ private fun LandscapeAboutLayout(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                DisplaySectionTitle(stringResource(R.string.version_info))
+                DisplaySectionTitle(stringResource(R.string.version_info), Icons.Default.Info)
                 VersionInfoCard(onOpenChangelog)
 
-                DisplaySectionTitle(stringResource(R.string.author_label))
+                DisplaySectionTitle(stringResource(R.string.author_label), Icons.Default.Person)
                 AuthorCard(context)
             }
 
@@ -277,7 +303,7 @@ private fun LandscapeAboutLayout(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                DisplaySectionTitle(stringResource(R.string.special_thanks))
+                DisplaySectionTitle(stringResource(R.string.special_thanks), Icons.Default.Favorite)
                 SpecialThanksCard(context)
             }
         }
@@ -285,13 +311,24 @@ private fun LandscapeAboutLayout(
 }
 
 @Composable
-private fun DisplaySectionTitle(title: String) {
-    Text(
-        text = title,
-        fontSize = 18.sp,
-        fontWeight = FontWeight.Bold,
-        color = MaterialTheme.colorScheme.onBackground
-    )
+private fun DisplaySectionTitle(title: String, icon: ImageVector) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            // A touch softer than the title so the glyph reads as a tag, not
+            // a second headline.
+            tint = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.75f),
+            modifier = Modifier.size(17.dp)
+        )
+        Spacer(Modifier.width(7.dp))
+        Text(
+            text = title,
+            fontSize = 18.sp,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onBackground
+        )
+    }
 }
 
 @Composable
@@ -379,12 +416,7 @@ private fun Modifier.miuixPressable(onClick: () -> Unit): Modifier {
 
 @Composable
 private fun VersionInfoSection(onOpenChangelog: () -> Unit) {
-    Text(
-        text = stringResource(R.string.version_info),
-        fontSize = 18.sp,
-        fontWeight = FontWeight.Bold,
-        color = MaterialTheme.colorScheme.onBackground
-    )
+    DisplaySectionTitle(stringResource(R.string.version_info), Icons.Default.Info)
     Spacer(modifier = Modifier.height(8.dp))
     VersionInfoCard(onOpenChangelog)
 }
@@ -467,12 +499,7 @@ private fun VersionInfoCard(onOpenChangelog: () -> Unit) {
 
 @Composable
 private fun AuthorSection(context: android.content.Context) {
-    Text(
-        text = stringResource(R.string.author_label),
-        fontSize = 18.sp,
-        fontWeight = FontWeight.Bold,
-        color = MaterialTheme.colorScheme.onBackground
-    )
+    DisplaySectionTitle(stringResource(R.string.author_label), Icons.Default.Person)
     Spacer(modifier = Modifier.height(8.dp))
     AuthorCard(context)
 }
@@ -530,12 +557,7 @@ private fun AuthorCard(context: android.content.Context) {
 
 @Composable
 private fun SpecialThanksSection(context: android.content.Context) {
-    Text(
-        text = stringResource(R.string.special_thanks),
-        fontSize = 18.sp,
-        fontWeight = FontWeight.Bold,
-        color = MaterialTheme.colorScheme.onBackground
-    )
+    DisplaySectionTitle(stringResource(R.string.special_thanks), Icons.Default.Favorite)
     Spacer(modifier = Modifier.height(8.dp))
     SpecialThanksCard(context)
 }

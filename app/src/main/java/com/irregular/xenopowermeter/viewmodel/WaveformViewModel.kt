@@ -10,7 +10,7 @@ import com.irregular.xenopowermeter.data.model.RangeMode
 import com.irregular.xenopowermeter.data.usb.ProtocolParser
 import com.irregular.xenopowermeter.data.usb.UsbCdcManager
 import com.irregular.xenopowermeter.notification.IslandHelper
-import com.irregular.xenopowermeter.notification.RecordingForegroundService
+import com.irregular.xenopowermeter.notification.ConnectionForegroundService
 import com.irregular.xenopowermeter.recording.Recorder
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -120,9 +120,14 @@ class WaveformViewModel(application: Application) : AndroidViewModel(application
     init {
         clearWaveform()
 
-        parser.onSampleQueueOverflow = {
+        parser.onSampleQueueOverflow = { overflowEpoch ->
             viewModelScope.launch(Dispatchers.IO) {
                 recordingControlMutex.withLock {
+                    // Belt and braces on top of the parser's per-connection
+                    // overflow record: by the time this handler runs, the
+                    // connection may already have moved on, and only an
+                    // overflow belonging to the CURRENT connection acts.
+                    if (overflowEpoch != connectionEpoch.get()) return@withLock
                     val wasRecording = recorder.isRecording.value
                     recorder.failDueToSampleOverflow()
                     usbManager.disconnect()
@@ -135,7 +140,6 @@ class WaveformViewModel(application: Application) : AndroidViewModel(application
 
         usbManager.onConnected = {
             autoConnectPending = false
-            parser.resetConnectionQueue()
             val connectedEpoch = synchronized(bufferLock) {
                 val epoch = connectionEpoch.incrementAndGet()
                 resetWaveformLocked()
@@ -143,6 +147,13 @@ class WaveformViewModel(application: Application) : AndroidViewModel(application
                 _isConnected.value = true
                 epoch
             }
+            // Fresh queue tagged with the new epoch, installed BEFORE the
+            // reader is pointed at it: a late packet from the torn-down
+            // reader can never be misattributed as an overflow of THIS
+            // connection (and tear it down or freeze its stream). Any stale
+            // samples that still slip into the queue are dropped by the
+            // collector's epoch check.
+            parser.resetConnectionQueue(connectedEpoch)
             // The reader captures this callback, including its fixed epoch.
             // Even a late callback from an old read stays tagged as old data.
             usbManager.onAdcPacket = { packet ->
@@ -152,6 +163,7 @@ class WaveformViewModel(application: Application) : AndroidViewModel(application
                 _connectionEvents.send(appString(R.string.event_connected))
             }
             loadCalibration()
+            syncRangeOnConnect()
         }
 
         usbManager.onDisconnected = {
@@ -180,6 +192,36 @@ class WaveformViewModel(application: Application) : AndroidViewModel(application
             if (!suppress) {
                 viewModelScope.launch(Dispatchers.Main) {
                     _connectionEvents.send(message)
+                }
+            }
+        }
+
+        // Keep-alive rides on the connection, not on recording: battery
+        // savers can tear down the USB sample stream whenever the activity
+        // is backgrounded, recording or not. The notification preference
+        // only decides what the tray entry shows — the live reading or a
+        // silent keep-alive entry — never whether the service runs. The
+        // island/promoted surfaces inside the notification are
+        // recording-gated in IslandHelper. Connections are always
+        // established from the foreground (connect button / attach intent),
+        // which satisfies the API 31+ foreground-service start restriction;
+        // a failed start is logged, never fatal.
+        viewModelScope.launch(Dispatchers.Main) {
+            _isConnected.collect { connected ->
+                val ctx = getApplication<Application>()
+                if (connected && !cleared) {
+                    try {
+                        ConnectionForegroundService.start(ctx)
+                    } catch (e: Exception) {
+                        Log.e(TAG, "foreground service start failed", e)
+                    }
+                } else {
+                    try {
+                        ConnectionForegroundService.stop(ctx)
+                    } catch (e: Exception) {
+                        Log.e(TAG, "foreground service stop failed", e)
+                    }
+                    if (!connected) cancelRecordingNotification()
                 }
             }
         }
@@ -262,7 +304,7 @@ class WaveformViewModel(application: Application) : AndroidViewModel(application
                     }
 
                     recordingControlMutex.withLock {
-                        showRecordingNotification()
+                        updateLiveNotification()
                     }
                 }
             }
@@ -376,14 +418,64 @@ class WaveformViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    /**
+     * Applies a range change: persists the preference, then pushes it to the
+     * device when connected. The device's confirmed answer wins — if it
+     * reports a different applied mode, or refuses outright, the preference
+     * is corrected or rolled back so the UI always mirrors the hardware.
+     * Offline, the change just persists and is pushed by
+     * [syncRangeOnConnect] on the next connect.
+     */
     fun setRange(mode: RangeMode) {
+        val previous = com.irregular.xenopowermeter.AppSettings.range
+        if (previous == mode) return
+        com.irregular.xenopowermeter.AppSettings.updateRange(mode)
+        if (!_isConnected.value) return
         viewModelScope.launch(Dispatchers.IO) {
             try {
-                usbManager.setRange(mode)
+                val applied = usbManager.setRange(mode)?.mode
+                when {
+                    applied == null -> revertRange(previous)
+                    applied != mode -> {
+                        // The device applied something else than requested —
+                        // its answer is the hardware truth, so adopt it.
+                        com.irregular.xenopowermeter.AppSettings.updateRange(applied)
+                    }
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 Log.e(TAG, "setRange failed", e)
+                revertRange(previous)
+            }
+        }
+    }
+
+    private fun revertRange(previous: RangeMode) {
+        com.irregular.xenopowermeter.AppSettings.updateRange(previous)
+        viewModelScope.launch(Dispatchers.Main) {
+            _connectionEvents.send(appString(R.string.event_range_failed))
+        }
+    }
+
+    /**
+     * Pushes the persisted range preference to the freshly connected device
+     * so the hardware matches what the UI shows. A refused change only logs:
+     * the user can retry from settings, and nagging at connect time would be
+     * noisy.
+     */
+    private fun syncRangeOnConnect() {
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val status = usbManager.setRange(com.irregular.xenopowermeter.AppSettings.range)
+                val applied = status?.mode
+                if (applied != null && applied != com.irregular.xenopowermeter.AppSettings.range) {
+                    com.irregular.xenopowermeter.AppSettings.updateRange(applied)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e(TAG, "range sync on connect failed", e)
             }
         }
     }
@@ -407,25 +499,33 @@ class WaveformViewModel(application: Application) : AndroidViewModel(application
                         recorder.stop()
                         cancelRecordingNotification()
                     } else {
-                        showRecordingNotification()
-                        // The foreground service is what actually protects the
-                        // recording from battery savers; the notification it
-                        // reuses is guarded by the same preference.
-                        if (com.irregular.xenopowermeter.AppSettings.notificationEnabled &&
-                            !cleared && recorder.isRecording.value
-                        ) {
-                            RecordingForegroundService.start(ctx)
-                        }
+                        updateLiveNotification()
                     }
                 }
             }
         }
     }
 
-    private fun showRecordingNotification() {
-        if (cleared || !recorder.isRecording.value ||
-            !com.irregular.xenopowermeter.AppSettings.notificationEnabled
-        ) return
+    /**
+     * Refreshes the tray entry on the 1 Hz panel tick whenever the device is
+     * connected. With the push preference on, the entry shows the live
+     * readings (the island/promoted surfaces inside are recording-gated in
+     * IslandHelper — a bare connection never pops the island). With the
+     * preference off, the entry stays the silent keep-alive anchor the
+     * foreground service requires. The entry id is shared with the
+     * ConnectionForegroundService anchor, so content swaps happen in place.
+     */
+    private fun updateLiveNotification() {
+        if (cleared || !_isConnected.value) return
+        if (!com.irregular.xenopowermeter.AppSettings.notificationEnabled) {
+            // Push preference off: hold the silent keep-alive entry only.
+            try {
+                IslandHelper.showKeepAlive(getApplication())
+            } catch (e: Exception) {
+                Log.e(TAG, "keepalive notification update failed", e)
+            }
+            return
+        }
         // A notification failure must never kill the sample collector.
         try {
             IslandHelper.showLiveMeasurement(
@@ -433,14 +533,14 @@ class WaveformViewModel(application: Application) : AndroidViewModel(application
                 voltage = _currentVoltage.value,
                 current = _currentCurrent.value,
                 power = _currentVoltage.value * _currentCurrent.value / 1_000_000f,
-                isRecording = true
+                isRecording = recorder.isRecording.value
             )
         } catch (e: Exception) {
             Log.e(TAG, "notification update failed", e)
         } finally {
             // Teardown or a preference change can race with notification
             // construction. Undo a late notify after the earlier cancellation.
-            if (cleared || !recorder.isRecording.value ||
+            if (cleared || !_isConnected.value ||
                 !com.irregular.xenopowermeter.AppSettings.notificationEnabled
             ) cancelRecordingNotification()
         }
@@ -452,14 +552,9 @@ class WaveformViewModel(application: Application) : AndroidViewModel(application
         } catch (e: Exception) {
             Log.e(TAG, "notification cleanup failed", e)
         }
-        // Every "recording is no longer active" path funnels through here, so
-        // the service's lifecycle rides on it. stopService is a no-op when the
-        // service is not running.
-        try {
-            RecordingForegroundService.stop(getApplication())
-        } catch (e: Exception) {
-            Log.e(TAG, "foreground service stop failed", e)
-        }
+        // The keep-alive service's lifecycle is owned by the _isConnected
+        // collector (and onCleared), so a recording ending — or the
+        // preference flipping off — leaves the running service untouched.
     }
 
     fun clearWaveform() {
@@ -467,7 +562,14 @@ class WaveformViewModel(application: Application) : AndroidViewModel(application
             resetWaveformLocked()
             powerStatistics.clear()
             _averagePower.value = 0f
+            // The value panel's instant readings are part of "the data" a
+            // clear wipes: leave them pinned at the last sample and the card
+            // keeps showing stale volts/microamps over an empty chart until
+            // the next 1s panel tick (or forever, once disconnected).
+            _currentVoltage.value = 0f
+            _currentCurrent.value = 0f
         }
+        updateLiveNotification()
     }
 
     override fun onCleared() {
@@ -476,6 +578,13 @@ class WaveformViewModel(application: Application) : AndroidViewModel(application
         // Also rejects an IO start that was queued before this ViewModel died.
         recorder.close()
         cancelRecordingNotification()
+        // The _isConnected collector that normally stops the service is dead
+        // by the time onCleared runs — viewModelScope is cancelled first.
+        try {
+            ConnectionForegroundService.stop(getApplication())
+        } catch (e: Exception) {
+            Log.e(TAG, "foreground service stop failed", e)
+        }
         usbManager.disconnect()
     }
 

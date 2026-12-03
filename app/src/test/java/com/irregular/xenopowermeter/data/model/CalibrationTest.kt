@@ -39,6 +39,34 @@ class CalibrationTest {
     }
 
     @Test
+    fun `non-finite values are rejected`() {
+        assertNull(
+            Calibration.fromByteArray(
+                buildBytes(Float.NaN, 0f, 1f, 0f, 1f, 0f)
+            )
+        )
+        assertNull(
+            Calibration.fromByteArray(
+                buildBytes(1f, Float.POSITIVE_INFINITY, 1f, 0f, 1f, 0f)
+            )
+        )
+    }
+
+    @Test
+    fun `out-of-band values are rejected`() {
+        assertNull(
+            Calibration.fromByteArray(
+                buildBytes(0.01f, 0f, 1f, 0f, 1f, 0f)
+            )
+        )
+        assertNull(
+            Calibration.fromByteArray(
+                buildBytes(1f, 500_000f, 1f, 0f, 1f, 0f)
+            )
+        )
+    }
+
+    @Test
     fun `defaults are the identity calibration`() {
         val cal = Calibration.DEFAULT
         assertEquals(1.0f, cal.lowScaleMultiplier, 0f)

@@ -7,9 +7,11 @@
          normal manifest permission, no runtime grant. Without it the system
          refuses to promote even a correctly-built notification. -->
     <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />
-    <!-- Recording foreground service: keeps the USB sample stream alive while
-         the activity is backgrounded. The service reuses the live-measurement
-         notification (same id), so no second tray entry exists. -->
+    <!-- Connection foreground service: keeps the USB sample stream alive
+         while the activity is backgrounded or the screen is off, recording
+         or not. It reuses the live-measurement notification (same id) when
+         notifications are enabled, or anchors on a silent minimal keep-alive
+         entry otherwise. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
 
@@ -42,7 +44,7 @@
         </activity>
 
         <service
-            android:name=".notification.RecordingForegroundService"
+            android:name=".notification.ConnectionForegroundService"
             android:exported="false"
             android:foregroundServiceType="connectedDevice" />
     </application>

@@ -22,17 +22,31 @@ object AppSettings {
     private const val KEY_RANGE = "range_name"
     private const val KEY_RANGE_LEGACY = "range"
     private const val KEY_CHART_SCALE_MODE = "chart_scale_mode"
+    private const val KEY_CHART_AXIS_LEFT = "chart_axis_left_name"
+    private const val KEY_CHART_AXIS_RIGHT = "chart_axis_right_name"
     private const val KEY_RECORDING_DURATION_LIMIT = "recording_duration_limit"
+    private const val KEY_CHART_TUNE_BUTTON_ENABLED = "chart_tune_button_enabled"
+    private const val KEY_RAIL_POSITION = "rail_position"
 
     enum class Language { SYSTEM, CHINESE, ENGLISH, JAPANESE }
     enum class ColorMode { SYSTEM, LIGHT, DARK }
     enum class ChartScaleMode { AUTO, FULL_RANGE }
+
+    /** Which window edge the landscape rail hangs off (tablet layout only). */
+    enum class RailPosition { START, END }
 
     /** Metrics selectable for the island/live-notification display slots. */
     enum class NotificationMetric { VOLTAGE, CURRENT, POWER, DURATION }
 
     /** Headline metric shown in the Live Updates status-bar chip (grid stays fixed). */
     enum class ChipMetric { VOLTAGE, CURRENT, POWER }
+
+    /**
+     * Metric bound to one of the two waveform-chart y-axes. Binding a metric
+     * to an axis both draws its trace and labels that axis; NONE hides the
+     * axis (and its trace) entirely. At least one axis always shows a metric.
+     */
+    enum class ChartAxisMetric { VOLTAGE, CURRENT, POWER, NONE }
 
     val RECORDING_DURATION_OPTIONS = listOf(1, 5, 10, 15, 20, 25, 30)
 
@@ -59,7 +73,17 @@ object AppSettings {
         private set
     var chartScaleMode by mutableStateOf(ChartScaleMode.AUTO)
         private set
+    var chartAxisLeft by mutableStateOf(ChartAxisMetric.VOLTAGE)
+        private set
+    var chartAxisRight by mutableStateOf(ChartAxisMetric.CURRENT)
+        private set
     var recordingDurationLimitMin by mutableStateOf(5)
+        private set
+    /** Whether the home screen shows the chart-tune quick button at all. */
+    var chartTuneButtonEnabled by mutableStateOf(true)
+        private set
+    /** Side of the window the landscape rail docks to (default: start/left). */
+    var railPosition by mutableStateOf(RailPosition.START)
         private set
 
     fun init(context: Context) {
@@ -81,7 +105,17 @@ object AppSettings {
         autoConnect = prefs?.getBoolean(KEY_AUTO_CONNECT, true) ?: true
         range = loadEnum(KEY_RANGE, KEY_RANGE_LEGACY, RangeMode.entries, RangeMode.AUTO)
         chartScaleMode = loadEnum(KEY_CHART_SCALE_MODE, KEY_CHART_SCALE_MODE, ChartScaleMode.entries, ChartScaleMode.AUTO)
+        chartAxisLeft = loadEnum(KEY_CHART_AXIS_LEFT, "", ChartAxisMetric.entries, ChartAxisMetric.VOLTAGE)
+        chartAxisRight = loadEnum(KEY_CHART_AXIS_RIGHT, "", ChartAxisMetric.entries, ChartAxisMetric.CURRENT)
+        // Corrupt prefs are the only way both axes end up NONE (the picker
+        // never offers it); reset to the classic layout rather than a blank chart.
+        if (chartAxisLeft == ChartAxisMetric.NONE && chartAxisRight == ChartAxisMetric.NONE) {
+            chartAxisLeft = ChartAxisMetric.VOLTAGE
+            chartAxisRight = ChartAxisMetric.CURRENT
+        }
         recordingDurationLimitMin = prefs?.getInt(KEY_RECORDING_DURATION_LIMIT, 5) ?: 5
+        chartTuneButtonEnabled = prefs?.getBoolean(KEY_CHART_TUNE_BUTTON_ENABLED, true) ?: true
+        railPosition = loadEnum(KEY_RAIL_POSITION, "", RailPosition.entries, RailPosition.START)
     }
 
     /** Persist enums by name so inserting/reordering entries can't shift saved values. */
@@ -160,6 +194,34 @@ object AppSettings {
     fun updateChartScaleMode(mode: ChartScaleMode) {
         chartScaleMode = mode
         prefs?.edit()?.putString(KEY_CHART_SCALE_MODE, mode.name)?.apply()
+    }
+
+    fun updateChartTuneButtonEnabled(enabled: Boolean) {
+        chartTuneButtonEnabled = enabled
+        prefs?.edit()?.putBoolean(KEY_CHART_TUNE_BUTTON_ENABLED, enabled)?.apply()
+    }
+
+    fun updateRailPosition(position: RailPosition) {
+        railPosition = position
+        prefs?.edit()?.putString(KEY_RAIL_POSITION, position.name)?.apply()
+    }
+
+    /**
+     * The two axes must always differ (conflicting picks swap in the picker)
+     * and must not both be NONE — a picker that somehow produces a blank
+     * chart recovers by pinning the right axis back to voltage.
+     */
+    fun updateChartAxes(left: ChartAxisMetric, right: ChartAxisMetric) {
+        chartAxisLeft = left
+        chartAxisRight = if (left == ChartAxisMetric.NONE && right == ChartAxisMetric.NONE) {
+            ChartAxisMetric.VOLTAGE
+        } else {
+            right
+        }
+        prefs?.edit()
+            ?.putString(KEY_CHART_AXIS_LEFT, chartAxisLeft.name)
+            ?.putString(KEY_CHART_AXIS_RIGHT, chartAxisRight.name)
+            ?.apply()
     }
 
     fun updateRecordingDurationLimit(minutes: Int) {

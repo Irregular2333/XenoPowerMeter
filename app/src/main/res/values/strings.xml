@@ -42,7 +42,7 @@
     <string name="read">Read</string>
 
     <!-- Display Settings -->
-    <string name="display">Appearance</string>
+    <string name="display">App Display</string>
     <string name="language">Language</string>
     <string name="color_mode">Color Mode</string>
     <string name="system_default">System Default</string>
@@ -52,8 +52,17 @@
     <string name="always_light">Always Light</string>
     <string name="always_dark">Always Dark</string>
     <string name="chart_scale_mode">Chart Scale</string>
+    <string name="chart_tune">Chart Settings</string>
     <string name="chart_scale_auto">Auto</string>
     <string name="chart_scale_full_range">Full Range</string>
+    <string name="chart_axis_left">Chart left axis</string>
+    <string name="chart_axis_right">Chart right axis</string>
+    <string name="chart_axis_none">Hidden</string>
+    <string name="chart_display">Chart Display</string>
+    <string name="chart_quick_toggle">Home Quick Settings</string>
+    <string name="rail_position">Tablet Rail Position</string>
+    <string name="rail_left">Left</string>
+    <string name="rail_right">Right</string>
     <string name="recording_duration_limit">Recording Limit</string>
     <string name="recording_duration_value">%d min</string>
 
@@ -70,6 +79,8 @@
     <string name="island_open_app">Open App</string>
     <string name="island_channel_name">Power Meter Live</string>
     <string name="island_channel_description">Live power measurement updates</string>
+    <string name="keepalive_channel_name">Background Keep-alive</string>
+    <string name="keepalive_notification_text">USB device connected, measurement keep-alive active</string>
     <string name="island_status_recording">Recording</string>
     <string name="island_status_monitoring">Monitoring</string>
     <string name="island_voltage_label">Voltage</string>
@@ -98,6 +109,7 @@
     <string name="event_connect_failed">Connection failed: %1$s</string>
     <string name="event_read_error">Read error, connection lost</string>
     <string name="event_sample_queue_overflow">Sample processing fell behind; connection closed to protect recording integrity</string>
+    <string name="event_range_failed">Failed to set range</string>
 
     <!-- Export -->
     <string name="export_need_pause">Please stop recording before exporting</string>
@@ -116,6 +128,15 @@
     <string name="back">Back</string>
 
     <!-- Changelog entries. One array per release, read by ChangelogScreen. -->
+    <string-array name="changelog_2_2_4">
+        <item>Improved keep-alive while recording</item>
+        <item>Improved the progressive blur effect</item>
+        <item>Improved the convenience of switching the chart display</item>
+        <item>Fixed a bug where clearing the waveform didn\'t clear instantaneous data</item>
+        <item>Fixed an occasional error in calibration parameters</item>
+        <item>Added support for custom chart data types</item>
+        <item>Added an option to switch the rail position in tablet landscape mode</item>
+    </string-array>
     <string-array name="changelog_2_2_3">
         <item>Added notification settings</item>
         <item>Added support for Google Live Updates</item>

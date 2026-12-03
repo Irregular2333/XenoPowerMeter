@@ -28,6 +28,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
@@ -43,6 +44,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.irregular.xenopowermeter.R
 import com.irregular.xenopowermeter.AppSettings
+import com.irregular.xenopowermeter.AppSettings.ChartAxisMetric
 import com.irregular.xenopowermeter.data.converter.DataConverter
 import com.irregular.xenopowermeter.ui.BarPressState
 import com.irregular.xenopowermeter.ui.GlassRimHighlight
@@ -561,6 +563,7 @@ fun WaveformChart(
     val chartBg = AppColors.chartBg()
     val voltageColor = AppColors.voltageColor()
     val currentColor = AppColors.currentColor()
+    val powerColor = AppColors.powerColor()
     val screenWidth = LocalConfiguration.current.screenWidthDp
     val isLandscape = isTabletLandscape()
     val numTimeTicks = if (isLandscape) 8 else 5
@@ -577,24 +580,45 @@ fun WaveformChart(
     val windowEnd = maxOf(sessionEnd, visibleTimeMs)
     val windowStart = windowEnd - visibleTimeMs
 
-    val niceRange = remember(data, AppSettings.chartScaleMode) {
-        if (AppSettings.chartScaleMode == AppSettings.ChartScaleMode.FULL_RANGE) {
-            FullRangeVoltageAxis to FullRangeCurrentAxis
-        } else if (data.isEmpty()) {
-            NiceAxisRange(0f, 0.1f, 10) to NiceAxisRange(0f, 200f, 5)
-        } else {
-            val vDataMin = data.minOf { it.voltage }
-            val vDataMax = data.maxOf { it.voltage }
-            val iDataMin = data.minOf { it.currentUa }
-            val iDataMax = data.maxOf { it.currentUa }
-            computeNiceRange(vDataMin, vDataMax, 2.00f) to
-                computeNiceRange(iDataMin, iDataMax, 2.00f)
+    val leftMetric = AppSettings.chartAxisLeft
+    val rightMetric = AppSettings.chartAxisRight
+
+    // One pass over the data gathers min/max for every metric so either side
+    // can pick its axis from the same snapshot; power is derived per point.
+    val niceRange = remember(data, AppSettings.chartScaleMode, leftMetric, rightMetric) {
+        var vMin = Float.MAX_VALUE; var vMax = -Float.MAX_VALUE
+        var iMin = Float.MAX_VALUE; var iMax = -Float.MAX_VALUE
+        var pMin = Float.MAX_VALUE; var pMax = -Float.MAX_VALUE
+        for (point in data) {
+            val v = point.voltage
+            val i = point.currentUa
+            val p = v * i / 1_000_000f
+            if (v < vMin) vMin = v
+            if (v > vMax) vMax = v
+            if (i < iMin) iMin = i
+            if (i > iMax) iMax = i
+            if (p < pMin) pMin = p
+            if (p > pMax) pMax = p
         }
+        fun axisFor(metric: ChartAxisMetric): NiceAxisRange? {
+            if (metric == ChartAxisMetric.NONE) return null
+            if (AppSettings.chartScaleMode == AppSettings.ChartScaleMode.FULL_RANGE) {
+                return fullRangeAxisFor(metric)
+            }
+            if (data.isEmpty()) return emptyDataAxisFor(metric)
+            val min: Float
+            val max: Float
+            when (metric) {
+                ChartAxisMetric.VOLTAGE -> { min = vMin; max = vMax }
+                ChartAxisMetric.CURRENT -> { min = iMin; max = iMax }
+                else -> { min = pMin; max = pMax }
+            }
+            return computeNiceRange(min, max, 2.00f)
+        }
+        axisFor(leftMetric) to axisFor(rightMetric)
     }
 
-    val (vRange, iRange) = niceRange
-    val vSteps = vRange.steps
-    val iSteps = iRange.steps
+    val (leftRange, rightRange) = niceRange
 
     // Sizes were tuned in raw px on a ~2.75x-density screen and are re-expressed
     // in dp so text and layout scale with display density.
@@ -607,28 +631,42 @@ fun WaveformChart(
     // Reused across draws; recreated only when theme colors or sizing change.
     val gridPaint = remember(gridColor) {
         android.graphics.Paint().apply {
-            color = gridColor.hashCode(); strokeWidth = 1f
+            color = gridColor.toArgb(); strokeWidth = 1f
             style = android.graphics.Paint.Style.STROKE
             pathEffect = android.graphics.DashPathEffect(floatArrayOf(6f, 4f), 0f)
         }
     }
-    val vTickPaint = remember(voltageColor, axisTextSizePx) {
+    // Each side's tick labels take the color of the metric bound to it. With
+    // no metric on a side nothing is labelled, so the axis color is harmless.
+    val leftTickColor = when (leftMetric) {
+        ChartAxisMetric.VOLTAGE -> voltageColor
+        ChartAxisMetric.CURRENT -> currentColor
+        ChartAxisMetric.POWER -> powerColor
+        ChartAxisMetric.NONE -> axisLabelColor
+    }
+    val rightTickColor = when (rightMetric) {
+        ChartAxisMetric.VOLTAGE -> voltageColor
+        ChartAxisMetric.CURRENT -> currentColor
+        ChartAxisMetric.POWER -> powerColor
+        ChartAxisMetric.NONE -> axisLabelColor
+    }
+    val leftTickPaint = remember(leftTickColor, axisTextSizePx) {
         android.graphics.Paint().apply {
-            color = voltageColor.hashCode(); textSize = axisTextSizePx
+            color = leftTickColor.toArgb(); textSize = axisTextSizePx
             isAntiAlias = true; isFakeBoldText = true
             textAlign = android.graphics.Paint.Align.RIGHT
         }
     }
-    val iTickPaint = remember(currentColor, axisTextSizePx) {
+    val rightTickPaint = remember(rightTickColor, axisTextSizePx) {
         android.graphics.Paint().apply {
-            color = currentColor.hashCode(); textSize = axisTextSizePx
+            color = rightTickColor.toArgb(); textSize = axisTextSizePx
             isAntiAlias = true; isFakeBoldText = true
             textAlign = android.graphics.Paint.Align.LEFT
         }
     }
     val timePaint = remember(axisLabelColor, timeTextSizePx) {
         android.graphics.Paint().apply {
-            color = axisLabelColor.hashCode(); textSize = timeTextSizePx
+            color = axisLabelColor.toArgb(); textSize = timeTextSizePx
             isAntiAlias = true; isFakeBoldText = true
             // Centred on its gridline: the old LEFT alignment compensated for
             // a two-character "0s" with a fixed 7dp nudge, which only happens
@@ -640,8 +678,8 @@ fun WaveformChart(
     // Trace paths are reused across publishes: reallocating two Paths every
     // 250 ms publish churned the heap four times a second for objects whose
     // size only depends on the point count.
-    val voltagePath = remember { Path() }
-    val currentPath = remember { Path() }
+    val leftPath = remember { Path() }
+    val rightPath = remember { Path() }
     val traceStrokePx = with(density) { 1.dp.toPx() }
 
     Card(
@@ -656,8 +694,14 @@ fun WaveformChart(
             Canvas(modifier = Modifier.fillMaxSize()) {
                 // Sizes were tuned in raw px on a ~2.75x-density screen and are
                 // re-expressed in dp so text and layout scale with display density.
-                val leftAxisW = (if (isLandscape) 44f else if (screenWidth < 360) 29f else 36f).dp.toPx()
-                val rightAxisW = (if (isLandscape) 44f else if (screenWidth < 360) 29f else 36f).dp.toPx()
+                // A side with no metric keeps only a slim margin so the trace
+                // does not touch the card edge.
+                val hasLeftAxis = leftMetric != ChartAxisMetric.NONE
+                val hasRightAxis = rightMetric != ChartAxisMetric.NONE
+                val axisWidth = (if (isLandscape) 44f else if (screenWidth < 360) 29f else 36f).dp.toPx()
+                val bareMargin = 8f.dp.toPx()
+                val leftAxisW = if (hasLeftAxis) axisWidth else bareMargin
+                val rightAxisW = if (hasRightAxis) axisWidth else bareMargin
                 val topPad = (if (isLandscape) 13f else 9f).dp.toPx()
                 val bottomPad = (if (isLandscape) 29f else if (screenWidth < 360) 20f else 23f).dp.toPx()
                 val chartLeft = leftAxisW
@@ -672,39 +716,33 @@ fun WaveformChart(
                 val drawWidth = chartRight - chartLeft
                 val drawHeight = chartBottom - chartTop
 
-                fun formatAxisVoltage(value: Float): String {
-                    val abs = kotlin.math.abs(value)
-                    return when {
-                        abs >= 10f -> String.format("%.1fV", value)
-                        abs >= 1f -> String.format("%.2fV", value)
-                        else -> String.format("%.2fV", value)
-                    }
-                }
-
-                for (i in 0..vSteps) {
-                    val y = chartTop + drawHeight * (1f - i.toFloat() / vSteps)
+                // Horizontal gridlines follow whichever axis sits on the left;
+                // with no left axis the right axis drives them instead.
+                val gridRange = if (hasLeftAxis) leftRange else rightRange
+                val gridSteps = gridRange?.steps ?: 0
+                for (i in 0..gridSteps) {
+                    val y = chartTop + drawHeight * (1f - i.toFloat() / gridSteps)
                     drawContext.canvas.nativeCanvas.drawLine(chartLeft, y, chartRight, y, gridPaint)
-                    val vVal = vRange.tickValue(i)
-                    drawContext.canvas.nativeCanvas.drawText(
-                        formatAxisVoltage(vVal), chartLeft - tickLabelPadPx, y + tickLabelBaselinePx, vTickPaint
-                    )
                 }
 
-                fun formatAxisCurrent(value: Float): String {
-                    val abs = kotlin.math.abs(value)
-                    return when {
-                        abs >= 1_000_000f -> String.format("%.1f A", value / 1_000_000f)
-                        abs >= 1_000f -> String.format("%.1f mA", value / 1_000f)
-                        else -> String.format("%.0f \u03BCA", value)
+                if (hasLeftAxis && leftRange != null) {
+                    for (i in 0..leftRange.steps) {
+                        val y = chartTop + drawHeight * (1f - i.toFloat() / leftRange.steps)
+                        drawContext.canvas.nativeCanvas.drawText(
+                            formatAxisMetric(leftRange.tickValue(i), leftMetric),
+                            chartLeft - tickLabelPadPx, y + tickLabelBaselinePx, leftTickPaint
+                        )
                     }
                 }
 
-                for (i in 0..iSteps) {
-                    val y = chartTop + drawHeight * (1f - i.toFloat() / iSteps)
-                    val iVal = iRange.tickValue(i)
-                    drawContext.canvas.nativeCanvas.drawText(
-                        formatAxisCurrent(iVal), chartRight + tickLabelPadPx, y + tickLabelBaselinePx, iTickPaint
-                    )
+                if (hasRightAxis && rightRange != null) {
+                    for (i in 0..rightRange.steps) {
+                        val y = chartTop + drawHeight * (1f - i.toFloat() / rightRange.steps)
+                        drawContext.canvas.nativeCanvas.drawText(
+                            formatAxisMetric(rightRange.tickValue(i), rightMetric),
+                            chartRight + tickLabelPadPx, y + tickLabelBaselinePx, rightTickPaint
+                        )
+                    }
                 }
 
                 val numTimeTicksLocal = numTimeTicks
@@ -731,31 +769,38 @@ fun WaveformChart(
 
                 if (data.isEmpty()) return@Canvas
 
-                voltagePath.rewind()
-                currentPath.rewind()
+                val leftAxis = if (hasLeftAxis) leftRange else null
+                val rightAxis = if (hasRightAxis) rightRange else null
+
+                leftPath.rewind()
+                rightPath.rewind()
 
                 var previousSegment: Long? = null
-                data.forEach { (v, i, t, segmentId) ->
-                    val xFraction = (t - windowStart).toFloat() / visibleTimeMs
+                data.forEach { point ->
+                    val xFraction = (point.timeMs - windowStart).toFloat() / visibleTimeMs
                     val x = chartLeft + xFraction * drawWidth
-                    val yV = chartTop + drawHeight * (1f - vRange.fractionOf(v))
-                    val yI = chartTop + drawHeight * (1f - iRange.fractionOf(i))
-                    val yVC = yV.coerceIn(chartTop, chartBottom)
-                    val yIC = yI.coerceIn(chartTop, chartBottom)
-                    if (segmentId != previousSegment) {
-                        // A missing run of original packets is empty space,
-                        // not a measured ramp between two sampled values.
-                        voltagePath.moveTo(x, yVC)
-                        currentPath.moveTo(x, yIC)
-                    } else {
-                        voltagePath.lineTo(x, yVC)
-                        currentPath.lineTo(x, yIC)
+                    val newSegment = point.segmentId != previousSegment
+                    // A missing run of original packets is empty space,
+                    // not a measured ramp between two sampled values.
+                    if (leftAxis != null) {
+                        val y = (
+                            chartTop + drawHeight *
+                                (1f - leftAxis.fractionOf(point.axisValue(leftMetric)))
+                            ).coerceIn(chartTop, chartBottom)
+                        if (newSegment) leftPath.moveTo(x, y) else leftPath.lineTo(x, y)
                     }
-                    previousSegment = segmentId
+                    if (rightAxis != null) {
+                        val y = (
+                            chartTop + drawHeight *
+                                (1f - rightAxis.fractionOf(point.axisValue(rightMetric)))
+                            ).coerceIn(chartTop, chartBottom)
+                        if (newSegment) rightPath.moveTo(x, y) else rightPath.lineTo(x, y)
+                    }
+                    previousSegment = point.segmentId
                 }
 
-                drawPath(voltagePath, voltageColor, style = Stroke(traceStrokePx))
-                drawPath(currentPath, currentColor, style = Stroke(traceStrokePx))
+                if (leftAxis != null) drawPath(leftPath, leftTickColor, style = Stroke(traceStrokePx))
+                if (rightAxis != null) drawPath(rightPath, rightTickColor, style = Stroke(traceStrokePx))
             }
         }
     }

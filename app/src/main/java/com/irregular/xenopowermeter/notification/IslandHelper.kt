@@ -22,7 +22,11 @@ import org.json.JSONObject
 object IslandHelper {
 
     private const val CHANNEL_ID = "power_meter_live"
-    // Shared with RecordingForegroundService: one tray entry does two jobs.
+    // Anchor channel for ConnectionForegroundService while the notification
+    // preference is off: silent, minimal, and separate from the live channel
+    // so the preference stays honored while the process keeps its priority.
+    private const val KEEPALIVE_CHANNEL_ID = "power_meter_keepalive"
+    // Shared with ConnectionForegroundService: one tray entry does two jobs.
     internal const val NOTIFICATION_ID = 1001
     private const val PREF_NAME = "island_helper"
     private const val KEY_RECORDING_START_MS = "recording_start_ms"
@@ -38,6 +42,7 @@ object IslandHelper {
         prefs = context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
         recordingStartTimeMs = prefs?.getLong(KEY_RECORDING_START_MS, 0L) ?: 0L
         createChannel(context)
+        createKeepAliveChannel(context)
         loadQuotes(context)
     }
 
@@ -71,6 +76,17 @@ object IslandHelper {
         notificationManager?.createNotificationChannel(channel)
     }
 
+    private fun createKeepAliveChannel(context: Context) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+
+        val channel = NotificationChannel(
+            KEEPALIVE_CHANNEL_ID,
+            context.getString(R.string.keepalive_channel_name),
+            NotificationManager.IMPORTANCE_MIN
+        )
+        notificationManager?.createNotificationChannel(channel)
+    }
+
     fun showLiveMeasurement(
         context: Context,
         voltage: Float,
@@ -85,16 +101,37 @@ object IslandHelper {
     }
 
     /**
-     * The foreground service's notification. It shares [NOTIFICATION_ID] and
-     * the channel with the live-measurement push, so once the service calls
-     * startForeground with it, the tray keeps showing exactly one entry —
-     * the one the user already opted into — while the sample loop's regular
-     * notify() calls with the same id keep refreshing its content in place.
+     * The foreground service's anchor while the user turned the notification
+     * preference off: the silent, minimal keep-alive entry. It shares
+     * [NOTIFICATION_ID] with the live push, so turning the preference back
+     * on swaps this entry for the live reading in place.
      */
-    fun buildForegroundNotification(context: Context): Notification =
-        buildLiveMeasurementNotification(context, 0f, 0f, 0f, isRecording = true)
+    fun showKeepAlive(context: Context) {
+        val nm = notificationManager ?: return
+        nm.notify(NOTIFICATION_ID, buildKeepAliveNotification(context))
+    }
 
-    private fun buildLiveMeasurementNotification(
+    /**
+     * The foreground service's silent, minimal keep-alive anchor (the
+     * notification Android mandates for a running FGS). It shares
+     * [NOTIFICATION_ID] with the live push, so a recording session upgrades
+     * this entry in place via showLiveMeasurement. Posted only through
+     * startForeground — an idle connection runs no service and pushes
+     * nothing at all.
+     */
+    fun buildKeepAliveNotification(context: Context): Notification {
+        val context = AppSettings.localizedContext(context)
+        return NotificationCompat.Builder(context, KEEPALIVE_CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle(context.getString(R.string.app_name))
+            .setContentText(context.getString(R.string.keepalive_notification_text))
+            .setOngoing(true)
+            .build()
+    }
+
+    // Internal so ConnectionForegroundService can anchor on the plain
+    // live-measurement layout (island payloads inside are recording-gated).
+    internal fun buildLiveMeasurementNotification(
         context: Context,
         voltage: Float,
         current: Float,
@@ -147,10 +184,13 @@ object IslandHelper {
                 pendingIntent
             )
 
-        // User gate: switching the live surfaces off drops everything to the
-        // plain ongoing notification. The router's cached detection is left
-        // alone, so flipping the toggle back takes effect on the next tick.
-        val mode = if (AppSettings.liveSurfaceEnabled) {
+        // User gate + session gate: the island and the promoted Live Updates
+        // template are RECORDING surfaces. A bare connection only raises the
+        // keep-alive anchor — a plain ongoing entry — and must never pop the
+        // island the moment the device is plugged in. The router's cached
+        // detection is left alone, so flipping a toggle back takes effect on
+        // the next tick.
+        val mode = if (AppSettings.liveSurfaceEnabled && isRecording) {
             LiveNotificationRouter.mode(context)
         } else {
             LiveNotificationRouter.Mode.PLAIN

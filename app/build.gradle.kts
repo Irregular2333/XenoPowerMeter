@@ -26,8 +26,8 @@ android {
         // miuix-blur（玻璃模糊）要求 minSdk 33（Android 13+），升级前为 24
         minSdk = 33
         targetSdk = 36
-        versionCode = 2002003
-        versionName = "2.2.3"
+        versionCode = 2002004
+        versionName = "2.2.4"
 
         // Bake the build date into the APK at compile time (zip entry
         // timestamps are normalized by the toolchain, so the About page

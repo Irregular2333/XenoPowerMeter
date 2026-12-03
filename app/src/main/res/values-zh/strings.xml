@@ -42,7 +42,7 @@
     <string name="read">读取</string>
 
     <!-- Display Settings -->
-    <string name="display">显示</string>
+    <string name="display">应用显示</string>
     <string name="language">语言</string>
     <string name="color_mode">主题模式</string>
     <string name="system_default">跟随系统</string>
@@ -52,8 +52,17 @@
     <string name="always_light">始终浅色</string>
     <string name="always_dark">始终深色</string>
     <string name="chart_scale_mode">图表缩放</string>
+    <string name="chart_tune">图表设置</string>
     <string name="chart_scale_auto">自动</string>
     <string name="chart_scale_full_range">全量程</string>
+    <string name="chart_axis_left">图表左轴</string>
+    <string name="chart_axis_right">图表右轴</string>
+    <string name="chart_axis_none">不显示</string>
+    <string name="chart_display">图表显示</string>
+    <string name="chart_quick_toggle">首页快捷设置</string>
+    <string name="rail_position">大屏模式侧栏位置</string>
+    <string name="rail_left">左侧</string>
+    <string name="rail_right">右侧</string>
     <string name="recording_duration_limit">记录时长上限</string>
     <string name="recording_duration_value">%d 分钟</string>
 
@@ -82,6 +91,7 @@
     <string name="event_connect_failed">连接失败：%1$s</string>
     <string name="event_read_error">读取错误，连接已中断</string>
     <string name="event_sample_queue_overflow">采样处理积压过多，已断开连接以避免录制数据不完整</string>
+    <string name="event_range_failed">量程设置失败</string>
 
     <!-- Export -->
     <string name="export_need_pause">请先停止记录再导出</string>
@@ -100,6 +110,15 @@
     <string name="back">返回</string>
 
     <!-- Changelog entries. One array per release, read by ChangelogScreen. -->
+    <string-array name="changelog_2_2_4">
+        <item>优化了App录制期间的保活</item>
+        <item>优化了App渐进模糊的效果</item>
+        <item>优化了切换图表显示的便利性</item>
+        <item>修复了清除波形时不会清除瞬时数据的bug</item>
+        <item>修复了校准参数偶现错误的问题</item>
+        <item>新增支持自定义图表数据类型</item>
+        <item>新增切换大屏模式下侧栏的位置</item>
+    </string-array>
     <string-array name="changelog_2_2_3">
         <item>新增通知相关设置</item>
         <item>新增支持 Google Live Updates</item>
@@ -201,6 +220,8 @@
     <string name="island_open_app">打开应用</string>
     <string name="island_channel_name">功率计实时状态</string>
     <string name="island_channel_description">实时功率测量更新</string>
+    <string name="keepalive_channel_name">后台保活</string>
+    <string name="keepalive_notification_text">USB 设备已连接，测量保活中</string>
     <string name="island_status_recording">录制中</string>
     <string name="island_status_monitoring">监控中</string>
     <string name="island_voltage_label">电压</string>

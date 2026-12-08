@@ -113,5 +113,4 @@ app/src/
 - [Github - Nexio UI](https://github.com/HaoZai000/NexioUI)
 - [Github - Power-Pico](https://github.com/No-Chicken/Power-Pico)
 - [Github - NexioSchedule](https://github.com/HaoZai000/NexioSchedule)
-- [Github - Android Liquid Glass](https://github.com/Kyant0/AndroidLiquidGlass)
 - 以及陪伴我大学生活的JPRG们

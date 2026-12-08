@@ -50,20 +50,19 @@ app/src/
 │   ├── MainActivity.kt                       // 应用入口
 │   ├── AppSettings.kt                        // 应用设置
 │   ├── ui/
-│   │   ├── BottomInset.kt                    // 底栏/侧边导轨尺寸常量
-│   │   ├── LiquidBar.kt                      // 液态底栏组件
-│   │   ├── GlassRim.kt                       // 玻璃边缘高光/描边样式
+│   │   ├── BottomInset.kt                    // 底栏/侧边导轨尺寸常量与大屏侧栏停靠动画
+│   │   ├── XenoBottomBar.kt                  // 应用底栏
+│   │   ├── XenoRail.kt                       // 大屏模式侧栏
+│   │   ├── GlassActionButton.kt              // 返回按钮
+│   │   ├── GlassDrag.kt                      // 玻璃组件按压缩放/拖拽动效
 │   │   ├── ProgressiveBlur.kt                // 渐进模糊
-│   │   ├── BouncyOverscroll.kt               // 弹性回弹效果
 │   │   ├── TabletLayout.kt                   // 平板设备判断与横竖屏布局切换
 │   │   ├── main/
 │   │   │   ├── MainScreen.kt                 // 主界面(波形图表/测量数据/网格渲染)
-│   │   │   ├── ChartAxis.kt                  // 图表坐标轴(刻度计算与轴标签绘制)
-│   │   │   └── ChartTunePopup.kt             // 首页图表快捷设置(级联玻璃弹层)
+│   │   │   └── ChartAxis.kt                  // 图表坐标轴
 │   │   ├── settings/
-│   │   │   ├── SettingsScreen.kt             // 设置页(采样/校准/显示项配置)
-│   │   │   ├── SettingsDropdownPreference.kt // miuix组件库
-│   │   │   └── SettingsMiuixTheme.kt         // 桥接配色方案
+│   │   │   ├── SettingsScreen.kt             // 设置页
+│   │   │   └── SettingsDropdownPreference.kt // NexioUI下拉偏好组件
 │   │   ├── about/
 │   │   │   ├── AboutScreen.kt                // 关于页
 │   │   │   └── ChangelogScreen.kt            // 更新日志
@@ -71,6 +70,7 @@ app/src/
 │   │   │   └── Navigation.kt                 // 底栏页面定义
 │   │   └── theme/
 │   │       ├── Theme.kt                      // Material3主题配置
+│   │       ├── NexioAppTheme.kt              // NexioUI主题桥接
 │   │       └── Color.kt                      // 自定义颜色定义
 │   ├── viewmodel/
 │   │   ├── WaveformViewModel.kt              // 核心:数据采集/波形图表/状态管理
@@ -105,14 +105,12 @@ app/src/
     │   └── converter/                        // DataConverter测试
     ├── recording/                            // Recorder测试
     ├── ui/main/                              // ChartAxis测试
-    └── viewmodel/                            // PowerStatistics/WaveformDownsampler/
-                                              // WaveformStartupGate/WaveformTimeline测试                
+    └── viewmodel/                            // 四个viewmodel类的单元测试
 ```
 
 ## 特别感谢：
-- [《异度神剑X 终极版 NS2版》](https://www.nintendo.com/zh-hans-hk/games/switch2/bas6a/index.html)
-- [Github - miuix Compose](https://github.com/compose-miuix-ui/miuix)
-- [Github - Glasmio Compose](https://github.com/NEORUAA/Glasmio)
+- [《异度神剑X 终极版》](https://www.nintendo.com/hk/switch/bas6a/index.html)
+- [Github - Nexio UI](https://github.com/HaoZai000/NexioUI)
 - [Github - Power-Pico](https://github.com/No-Chicken/Power-Pico)
 - [Github - NexioSchedule](https://github.com/HaoZai000/NexioSchedule)
 - [Github - Android Liquid Glass](https://github.com/Kyant0/AndroidLiquidGlass)

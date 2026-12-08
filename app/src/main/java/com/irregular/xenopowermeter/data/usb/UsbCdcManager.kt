@@ -331,15 +331,6 @@ class UsbCdcManager(private val context: Context) {
         return Calibration.fromByteArray(resp.payload)
     }
 
-    suspend fun getRange(): RangeStatus? {
-        val resp = sendCommand(CmdType.RANGE_GET) ?: return null
-        if (resp.status != CmdResponse.STATUS_OK || resp.payload.size < 2) return null
-        return RangeStatus(
-            mode = RangeMode.fromCode(resp.payload[0].toInt() and 0xFF),
-            hardwareRange = RangeMode.fromCode(resp.payload[1].toInt() and 0xFF)
-        )
-    }
-
     suspend fun setRange(mode: RangeMode): RangeStatus? {
         val resp = sendCommand(CmdType.RANGE_SET, byteArrayOf(mode.code.toByte())) ?: return null
         if (resp.status != CmdResponse.STATUS_OK || resp.payload.size < 2) return null

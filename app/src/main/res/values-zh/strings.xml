@@ -15,7 +15,6 @@
     <string name="stop">停止记录</string>
     <string name="clear">清除数据</string>
     <string name="clear_waveform">清除波形</string>
-    <string name="clear_waveform_confirm_title">清除图表数据</string>
     <string name="clear_waveform_confirm_message">确定清除当前波形和统计数据吗？</string>
     <string name="range">量程</string>
 
@@ -26,8 +25,9 @@
     <string name="record_duration_label">记录时长</string>
     <string name="duration_value">%.2fs</string>
     <string name="export_data">导出数据</string>
-    <string name="export_option_bin">导出 .bin 文件</string>
-    <string name="export_option_csv">导出 .csv 文件</string>
+    <string name="export_format_title">请选择要导出数据的格式</string>
+    <string name="export_button_bin">bin文件</string>
+    <string name="export_button_csv">csv文件</string>
     <string name="export_bin_success">已导出 %1$d 条数据到 %2$s</string>
     <string name="export_csv_success">已导出 %1$d 条数据到 %2$s</string>
     <string name="export_dir_unknown">所选目录</string>
@@ -60,9 +60,9 @@
     <string name="chart_axis_none">不显示</string>
     <string name="chart_display">图表显示</string>
     <string name="chart_quick_toggle">首页快捷设置</string>
-    <string name="rail_position">大屏模式侧栏位置</string>
-    <string name="rail_left">左侧</string>
-    <string name="rail_right">右侧</string>
+    <string name="settings_rail_side">大屏模式侧栏位置</string>
+    <string name="settings_rail_side_left">左侧</string>
+    <string name="settings_rail_side_right">右侧</string>
     <string name="recording_duration_limit">记录时长上限</string>
     <string name="recording_duration_value">%d 分钟</string>
 
@@ -95,7 +95,6 @@
 
     <!-- Export -->
     <string name="export_need_pause">请先停止记录再导出</string>
-    <string name="clear_confirm_title">清除数据</string>
     <string name="clear_recorded_data_confirm">确定要清除所有已记录的数据吗？此操作不可撤销。</string>
     <string name="confirm_clear">确认清除</string>
     <string name="cancel">取消</string>
@@ -103,13 +102,34 @@
     <!-- About -->
     <string name="about_description">一个用于采集Power-Pico数据的App</string>
     <string name="version_info">版本信息</string>
-    <string name="version_number">版本号</string>
+    <string name="version_number">应用版本号</string>
     <string name="build_date">编译日期</string>
     <string name="changelog">更新日志</string>
     <string name="changelog_title">更新日志</string>
+    <string name="changelog_version_format">Version %1$s</string>
     <string name="back">返回</string>
 
     <!-- Changelog entries. One array per release, read by ChangelogScreen. -->
+    <string-array name="changelog_3_0_0">
+        <item>引入Nexio UI组件库</item>
+        <item>删除了过去引入的三个组件库</item>
+        <item>优化了网格图的显示效果</item>
+        <item>优化了底栏以及按钮的视觉效果</item>
+        <item>优化了信息卡片、弹窗、选项的视觉效果</item>
+        <item>优化了选择通知类型的逻辑</item>
+        <item>优化了应用渐进模糊的视觉效果</item>
+        <item>优化了版本信息卡片显示的内容</item>
+        <item>优化了更新日志页面的内容和显示效果</item>
+        <item>优化了应用的导航条适配效果</item>
+        <item>优化了大屏模式下的操作逻辑</item>
+        <item>优化了大屏模式下切换侧栏时的动效</item>
+        <item>优化了大屏模式下部分页面的布局</item>
+        <item>优化了应用以及包体的存储占用</item>
+        <item>修复了网格图坐标显示不全的bug</item>
+        <item>修复了弹窗在特定情况下显示错误的bug</item>
+        <item>修复了快捷按钮出现时闪烁的bug</item>
+        <item>修复了部分设备可以触发大屏模式的bug</item>
+    </string-array>
     <string-array name="changelog_2_2_4">
         <item>优化了App录制期间的保活</item>
         <item>优化了App渐进模糊的效果</item>
@@ -195,6 +215,10 @@
         <item>修复部分情况下不显示单位的问题</item>
         <item>修复部分情况下底栏与页面冲突的问题</item>
     </string-array>
+    <string-array name="changelog_1_5_0">
+        <item>新增记录数据期间屏幕常亮</item>
+        <item>新增记录数据期间后台保活</item>
+    </string-array>
     <string-array name="changelog_1_3_0">
         <item>新增适配深色模式（自动切换）</item>
         <item>修复版本号和编译日期异常的问题</item>
@@ -209,12 +233,9 @@
     <string name="author_label">作者</string>
     <string name="special_thanks">特别感谢</string>
     <string name="game">游戏</string>
-    <string name="game_xenoblade">《异度神剑X 终极版 NS2版》</string>
+    <string name="game_xenoblade">《异度神剑X 终极版》</string>
     <string name="github_power_pico">Power-Pico</string>
     <string name="github_nexio_schedule">NexioSchedule</string>
-    <string name="github_liquid_glass">Android Liquid Glass</string>
-    <string name="github_glasmio">Glasmio Compose</string>
-    <string name="github_miuix">miuix Compose</string>
     <string name="jrpg_thanks">陪伴我大学生活的JRPG们</string>
     <string name="and_also">以及</string>
     <string name="island_open_app">打开应用</string>
@@ -231,7 +252,11 @@
 
     <!-- Notification settings section -->
     <string name="settings_notification">通知</string>
-    <string name="notification_live_surface">超级岛/实时更新通知</string>
+    <string name="notification_style">通知类型</string>
+    <string name="notification_style_plain">常规通知</string>
+    <string name="notification_style_island">澎湃超级岛</string>
+    <string name="notification_style_live_update">实时更新通知</string>
+    <string name="island_unsupported_hint">当前设备似乎不支持澎湃超级岛</string>
     <string name="island_slot_first">超级岛显示·主位</string>
     <string name="island_slot_second">超级岛显示·次位</string>
     <string name="chip_metric_label">实时更新通知·外显数据</string>

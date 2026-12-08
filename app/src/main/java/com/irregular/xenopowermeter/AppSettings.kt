@@ -14,7 +14,8 @@ object AppSettings {
     private const val KEY_COLOR_MODE = "color_mode_name"
     private const val KEY_COLOR_MODE_LEGACY = "color_mode"
     private const val KEY_NOTIFICATION_ENABLED = "notification_enabled"
-    private const val KEY_LIVE_SURFACE_ENABLED = "live_surface_enabled"
+    private const val KEY_NOTIFICATION_STYLE = "notification_style_name"
+    private const val KEY_LIVE_SURFACE_LEGACY = "live_surface_enabled"
     private const val KEY_ISLAND_SLOT_FIRST = "island_slot_first"
     private const val KEY_ISLAND_SLOT_SECOND = "island_slot_second"
     private const val KEY_CHIP_METRIC = "chip_metric_name"
@@ -26,17 +27,22 @@ object AppSettings {
     private const val KEY_CHART_AXIS_RIGHT = "chart_axis_right_name"
     private const val KEY_RECORDING_DURATION_LIMIT = "recording_duration_limit"
     private const val KEY_CHART_TUNE_BUTTON_ENABLED = "chart_tune_button_enabled"
-    private const val KEY_RAIL_POSITION = "rail_position"
+    private const val KEY_RAIL_ON_RIGHT = "rail_on_right"
 
     enum class Language { SYSTEM, CHINESE, ENGLISH, JAPANESE }
     enum class ColorMode { SYSTEM, LIGHT, DARK }
     enum class ChartScaleMode { AUTO, FULL_RANGE }
 
-    /** Which window edge the landscape rail hangs off (tablet layout only). */
-    enum class RailPosition { START, END }
-
     /** Metrics selectable for the island/live-notification display slots. */
     enum class NotificationMetric { VOLTAGE, CURRENT, POWER, DURATION }
+
+    /**
+     * The surface the real-time measurement notification renders on:
+     * the classic tray entry, the HyperOS 超级岛, or Google Live Updates.
+     * A pick the device can't carry falls back to the plain template (the
+     * settings page shows an unsupported hint).
+     */
+    enum class NotificationStyle { PLAIN, ISLAND, LIVE_UPDATE }
 
     /** Headline metric shown in the Live Updates status-bar chip (grid stays fixed). */
     enum class ChipMetric { VOLTAGE, CURRENT, POWER }
@@ -59,7 +65,7 @@ object AppSettings {
         private set
     var notificationEnabled by mutableStateOf(true)
         private set
-    var liveSurfaceEnabled by mutableStateOf(true)
+    var notificationStyle by mutableStateOf(NotificationStyle.PLAIN)
         private set
     var islandSlotFirst by mutableStateOf(NotificationMetric.VOLTAGE)
         private set
@@ -82,8 +88,12 @@ object AppSettings {
     /** Whether the home screen shows the chart-tune quick button at all. */
     var chartTuneButtonEnabled by mutableStateOf(true)
         private set
-    /** Side of the window the landscape rail docks to (default: start/left). */
-    var railPosition by mutableStateOf(RailPosition.START)
+    /**
+     * Which edge the tablet-landscape rail docks to: false = the start edge
+     * (left), true = the end edge (right). Meaningless on phones — the rail
+     * only exists on large screens.
+     */
+    var railOnRight by mutableStateOf(false)
         private set
 
     fun init(context: Context) {
@@ -93,7 +103,7 @@ object AppSettings {
         language = loadEnum(KEY_LANGUAGE, KEY_LANGUAGE_LEGACY, Language.entries, Language.SYSTEM)
         colorMode = loadEnum(KEY_COLOR_MODE, KEY_COLOR_MODE_LEGACY, ColorMode.entries, ColorMode.SYSTEM)
         notificationEnabled = prefs?.getBoolean(KEY_NOTIFICATION_ENABLED, true) ?: true
-        liveSurfaceEnabled = prefs?.getBoolean(KEY_LIVE_SURFACE_ENABLED, true) ?: true
+        notificationStyle = loadNotificationStyle()
         islandSlotFirst = loadEnum(KEY_ISLAND_SLOT_FIRST, "", NotificationMetric.entries, NotificationMetric.VOLTAGE)
         islandSlotSecond = loadEnum(KEY_ISLAND_SLOT_SECOND, "", NotificationMetric.entries, NotificationMetric.CURRENT)
         // The two island slots must always differ; fall back rather than showing one metric twice.
@@ -115,7 +125,7 @@ object AppSettings {
         }
         recordingDurationLimitMin = prefs?.getInt(KEY_RECORDING_DURATION_LIMIT, 5) ?: 5
         chartTuneButtonEnabled = prefs?.getBoolean(KEY_CHART_TUNE_BUTTON_ENABLED, true) ?: true
-        railPosition = loadEnum(KEY_RAIL_POSITION, "", RailPosition.entries, RailPosition.START)
+        railOnRight = prefs?.getBoolean(KEY_RAIL_ON_RIGHT, false) ?: false
     }
 
     /** Persist enums by name so inserting/reordering entries can't shift saved values. */
@@ -161,9 +171,26 @@ object AppSettings {
         prefs?.edit()?.putBoolean(KEY_NOTIFICATION_ENABLED, enabled)?.apply()
     }
 
-    fun updateLiveSurfaceEnabled(enabled: Boolean) {
-        liveSurfaceEnabled = enabled
-        prefs?.edit()?.putBoolean(KEY_LIVE_SURFACE_ENABLED, enabled)?.apply()
+    /**
+     * The notification style, migrated from the retired boolean:
+     * on = the old auto-router, whose best surface on this user's HyperOS
+     * device was the island; off = plain. Fresh installs default to plain.
+     */
+    private fun loadNotificationStyle(): NotificationStyle {
+        if (prefs?.contains(KEY_NOTIFICATION_STYLE) == true) {
+            val raw = prefs?.getString(KEY_NOTIFICATION_STYLE, null)
+            val style = NotificationStyle.entries.firstOrNull { it.name == raw }
+            if (style != null) return style
+        }
+        if (prefs?.contains(KEY_LIVE_SURFACE_LEGACY) == true &&
+            prefs?.getBoolean(KEY_LIVE_SURFACE_LEGACY, false) == true
+        ) return NotificationStyle.ISLAND
+        return NotificationStyle.PLAIN
+    }
+
+    fun updateNotificationStyle(style: NotificationStyle) {
+        notificationStyle = style
+        prefs?.edit()?.putString(KEY_NOTIFICATION_STYLE, style.name)?.apply()
     }
 
     /** The two island slots always hold distinct metrics — conflicting picks swap. */
@@ -201,9 +228,9 @@ object AppSettings {
         prefs?.edit()?.putBoolean(KEY_CHART_TUNE_BUTTON_ENABLED, enabled)?.apply()
     }
 
-    fun updateRailPosition(position: RailPosition) {
-        railPosition = position
-        prefs?.edit()?.putString(KEY_RAIL_POSITION, position.name)?.apply()
+    fun updateRailOnRight(onRight: Boolean) {
+        railOnRight = onRight
+        prefs?.edit()?.putBoolean(KEY_RAIL_ON_RIGHT, onRight)?.apply()
     }
 
     /**

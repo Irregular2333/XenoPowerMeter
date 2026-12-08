@@ -77,11 +77,36 @@ object AppColors {
     @Composable
     fun buttonTextColor() = if (isDark) DarkButtonTextColor else LightButtonTextColor
 
+    /**
+     * 快捷菜单标题：深色档 75% 亮度白 #BFBFBF（纯白 #FFFFFF 在深色面板上刺眼，
+     * 用户要求压暗）；浅色档 85% 黑 #262626（用户逐档试定）。
+     * 摘要/箭头两侧见 [menuSummaryColor]。
+     */
+    @Composable
+    fun menuTitleColor() = if (isDark) Color(0xFFBFBFBF) else Color(0xFF262626)
+
+    /**
+     * 快捷菜单摘要/箭头/选中色：保持蓝青色相（≈184°）不变，按底色分档求显眼——
+     * 浅色面板 #008799（同色相加深，对白底对比度 3.2→4.3）；
+     * 深色面板 #00C7D5（同色相提亮，对深底更跳）。
+     */
+    @Composable
+    fun menuSummaryColor() = if (isDark) Color(0xFF00C7D5) else Color(0xFF008799)
+
     @Composable
     fun connectButtonColor() = if (isDark) DarkConnectButtonColor else LightConnectButtonColor
 
     @Composable
     fun cardColor() = if (isDark) DarkCardColor else LightCardColor
+
+    /**
+     * 读数卡的玻璃填充色。软玻璃的填充按固定比例与页面底色复合且不理会传入
+     * alpha，真机实测复合占比 ≈ 0.75（tint 每 +1，面色 +0.75）。按该口径精确
+     * 校准：浅色 = 目标 + (目标 − 未补偿实测)/0.75，深色 = 目标/0.75，玻璃面
+     * 成色与纯 [cardColor] 卡一致。cardColor 若改动需按同口径重校。
+     */
+    @Composable
+    fun cardGlassTint() = if (isDark) Color(0xFF233D40) else Color(0xFFD2F4F8)
 
     @Composable
     fun labelColor() = if (isDark) DarkLabelColor else LightLabelColor

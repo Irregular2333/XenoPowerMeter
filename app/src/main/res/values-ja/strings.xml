@@ -15,7 +15,6 @@
     <string name="stop">記録停止</string>
     <string name="clear">データ消去</string>
     <string name="clear_waveform">波形を消去</string>
-    <string name="clear_waveform_confirm_title">グラフデータを消去</string>
     <string name="clear_waveform_confirm_message">現在の波形と統計データを消去しますか？</string>
     <string name="range">レンジ</string>
 
@@ -26,8 +25,9 @@
     <string name="record_duration_label">記録時間</string>
     <string name="duration_value">%.2fs</string>
     <string name="export_data">データ出力</string>
-    <string name="export_option_bin">.bin ファイルをエクスポート</string>
-    <string name="export_option_csv">.csv ファイルをエクスポート</string>
+    <string name="export_format_title">書き出す形式を選択してください</string>
+    <string name="export_button_bin">binファイル</string>
+    <string name="export_button_csv">csvファイル</string>
     <string name="export_bin_success">%1$d 件のデータを %2$s にエクスポートしました</string>
     <string name="export_csv_success">%1$d 件のデータを %2$s にエクスポートしました</string>
     <string name="export_dir_unknown">選択したフォルダ</string>
@@ -60,9 +60,9 @@
     <string name="chart_axis_none">表示しない</string>
     <string name="chart_display">チャート表示</string>
     <string name="chart_quick_toggle">ホームクイック設定</string>
-    <string name="rail_position">大画面モードのサイドバー位置</string>
-    <string name="rail_left">左側</string>
-    <string name="rail_right">右側</string>
+    <string name="settings_rail_side">大画面モードのサイドバーの位置</string>
+    <string name="settings_rail_side_left">左</string>
+    <string name="settings_rail_side_right">右</string>
     <string name="recording_duration_limit">記録時間上限</string>
     <string name="recording_duration_value">%d 分</string>
 
@@ -95,7 +95,6 @@
 
     <!-- Export -->
     <string name="export_need_pause">エクスポート前に記録を停止してください</string>
-    <string name="clear_confirm_title">データ消去</string>
     <string name="clear_recorded_data_confirm">すべての記録データを消去しますか？この操作は取り消せません。</string>
     <string name="confirm_clear">消去を確認</string>
     <string name="cancel">キャンセル</string>
@@ -103,13 +102,34 @@
     <!-- About -->
     <string name="about_description">Power-Picoデータ収集用Androidアプリ</string>
     <string name="version_info">バージョン情報</string>
-    <string name="version_number">バージョン</string>
+    <string name="version_number">アプリバージョン</string>
     <string name="build_date">ビルド日</string>
     <string name="changelog">更新履歴</string>
     <string name="changelog_title">更新履歴</string>
+    <string name="changelog_version_format">Version %1$s</string>
     <string name="back">戻る</string>
 
     <!-- Changelog entries. One array per release, read by ChangelogScreen. -->
+    <string-array name="changelog_3_0_0">
+        <item>Nexio UIコンポーネントライブラリを導入</item>
+        <item>以前導入していた3つのコンポーネントライブラリを削除</item>
+        <item>グリッドチャートの表示効果を改善</item>
+        <item>ボトムバーとボタンの視覚効果を改善</item>
+        <item>情報カード、ダイアログ、メニューの視覚効果を改善</item>
+        <item>通知タイプの選択ロジックを改善</item>
+        <item>アプリのプログレッシブブラー効果を改善</item>
+        <item>バージョン情報カードの表示内容を改善</item>
+        <item>更新履歴ページの内容と表示を改善</item>
+        <item>アプリのナビゲーションバーの対応を改善</item>
+        <item>大画面モードの操作ロジックを改善</item>
+        <item>大画面モードでサイドバーを切り替える際のアニメーションを改善</item>
+        <item>大画面モードの一部ページのレイアウトを改善</item>
+        <item>アプリおよびパッケージのストレージ使用量を改善</item>
+        <item>グリッドチャートの座標が完全に表示されない問題を修正</item>
+        <item>特定の状況でダイアログが誤って表示される問題を修正</item>
+        <item>クイックボタン表示時のちらつきを修正</item>
+        <item>一部の端末で大画面モードがトリガーされる問題を修正</item>
+    </string-array>
     <string-array name="changelog_2_2_4">
         <item>録画中のアプリの常駐を改善</item>
         <item>プログレッシブブラー効果を改善</item>
@@ -195,6 +215,10 @@
         <item>一部環境で単位が表示されない問題を修正</item>
         <item>一部環境でボトムバーとページが競合する問題を修正</item>
     </string-array>
+    <string-array name="changelog_1_5_0">
+        <item>録画中の画面常時点灯に対応</item>
+        <item>録画中のバックグラウンド常駐に対応</item>
+    </string-array>
     <string-array name="changelog_1_3_0">
         <item>ダークモード（自動切り替え）に対応</item>
         <item>バージョン番号とビルド日が異常になる問題を修正</item>
@@ -209,12 +233,9 @@
     <string name="author_label">作者</string>
     <string name="special_thanks">スペシャルサンクス</string>
     <string name="game">ゲーム</string>
-    <string name="game_xenoblade">XenobladeX DE NS2E</string>
+    <string name="game_xenoblade">『XenobladeX DE』</string>
     <string name="github_power_pico">Power-Pico</string>
     <string name="github_nexio_schedule">NexioSchedule</string>
-    <string name="github_liquid_glass">Android Liquid Glass</string>
-    <string name="github_glasmio">Glasmio Compose</string>
-    <string name="github_miuix">miuix Compose</string>
     <string name="jrpg_thanks">大学生活を彩ったJRPGたち</string>
     <string name="and_also">そして</string>
     <string name="island_open_app">アプリを開く</string>
@@ -231,7 +252,11 @@
 
     <!-- Notification settings section -->
     <string name="settings_notification">通知</string>
-    <string name="notification_live_surface">スーパー島/ライブアップデート</string>
+    <string name="notification_style">通知スタイル</string>
+    <string name="notification_style_plain">通常通知</string>
+    <string name="notification_style_island">HyperOSスーパー島</string>
+    <string name="notification_style_live_update">ライブアップデート通知</string>
+    <string name="island_unsupported_hint">このデバイスはHyperOSスーパー島に対応していないようです</string>
     <string name="island_slot_first">スーパー島表示・メイン</string>
     <string name="island_slot_second">スーパー島表示・サブ</string>
     <string name="chip_metric_label">ライブアップデート・表示項目</string>

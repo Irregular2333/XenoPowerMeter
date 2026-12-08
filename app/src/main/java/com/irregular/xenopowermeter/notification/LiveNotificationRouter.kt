@@ -9,26 +9,31 @@ import android.provider.Settings
 import android.util.Log
 
 /**
- * Picks which "live surface" carries the real-time measurement notification,
- * in priority order:
+ * Probes which "live surfaces" this device can carry for the real-time
+ * measurement notification:
  *
- * 1. [Mode.ISLAND] — Xiaomi HyperOS 超级岛 (OS3 focus-notification template),
- *    when the OS advertises the island feature and the app holds the focus
- *    notification permission. Detection per the Xiaomi developer docs:
- *    `persist.sys.feature.island` via SystemProperties reflection, the
+ * 1. [islandAvailable] — Xiaomi HyperOS 超级岛 (OS3 focus-notification
+ *    template), when the OS advertises the island feature and the app holds
+ *    the focus notification permission. Detection per the Xiaomi developer
+ *    docs: `persist.sys.feature.island` via SystemProperties reflection, the
  *    `notification_focus_protocol` Settings.System key (1=OS1, 2=OS2, 3=OS3
  *    island), and the `canShowFocus` content call for the permission.
- * 2. [Mode.LIVE_UPDATE] — Google Live Updates (Android 16 QPR1+ promoted
+ * 2. [liveUpdateAvailable] — Google Live Updates (Android 16 QPR1+ promoted
  *    ongoing notification). Both the OS API and the user's per-app toggle
  *    must be on; OEMs ship the API on Android 16+/17 devices while the
  *    toggle defaults to off (Xiaomi/OPPO: user enables manually; vivo: not
  *    exposed at all as of the probed builds).
- * 3. [Mode.PLAIN] — the classic ongoing notification, everywhere else.
  *
- * The result is cached per process: every probe is either a property read,
- * a Settings row read, or (only on island-capable builds) one binder call,
- * and the sample loop notifies at 1 Hz. Call [invalidate] after the user
- * flips a relevant system setting to re-run detection.
+ * 3. Everything else falls back to the classic plain ongoing notification.
+ *
+ * The user picks a surface explicitly in settings; unsupported picks are
+ * answered by these probes (the settings page shows an "unsupported" hint)
+ * and the notification pipeline falls back to the plain template.
+ *
+ * Every probe is either a property read, a Settings row read, or (only on
+ * island-capable builds) one binder call — all cached per process. Call
+ * [invalidate] after the user flips a relevant system setting to re-run
+ * detection.
  */
 object LiveNotificationRouter {
 
@@ -46,46 +51,55 @@ object LiveNotificationRouter {
     }
 
     @Volatile
-    private var cached: Mode? = null
+    private var islandCache: Boolean? = null
 
-    fun mode(context: Context): Mode {
-        cached?.let { return it }
-        val resolved = detect(context.applicationContext)
-        cached = resolved
-        Log.d(TAG, "notification mode = $resolved")
-        return resolved
+    @Volatile
+    private var liveUpdateCache: Boolean? = null
+
+    /** Whether this device can carry the HyperOS 超级岛 surface. */
+    fun islandAvailable(context: Context): Boolean {
+        islandCache?.let { return it }
+        val available = detectIsland(context.applicationContext)
+        islandCache = available
+        Log.d(TAG, "island available = $available")
+        return available
     }
 
-    /** Re-run detection on the next [mode] call. */
+    /** Whether this device can carry the Google Live Updates surface. */
+    fun liveUpdateAvailable(context: Context): Boolean {
+        liveUpdateCache?.let { return it }
+        val available = detectLiveUpdate(context.applicationContext)
+        liveUpdateCache = available
+        Log.d(TAG, "live update available = $available")
+        return available
+    }
+
+    /** Re-run detection on the next probe call. */
     fun invalidate() {
-        cached = null
+        islandCache = null
+        liveUpdateCache = null
     }
 
-    private fun detect(context: Context): Mode {
-        // 1. Xiaomi island: OS must advertise it AND the app must hold the
+    private fun detectIsland(context: Context): Boolean {
+        // Xiaomi island: OS must advertise it AND the app must hold the
         // focus-notification permission, or the island silently drops the
         // push. Permission check is a binder call — only made on island-
-        // capable builds, and the result is cached with the mode.
+        // capable builds.
         val featureIsland = sysPropBoolean("persist.sys.feature.island", false)
         val focusProtocol = try {
             Settings.System.getInt(context.contentResolver, "notification_focus_protocol", 0)
         } catch (e: Exception) {
             0
         }
-        if (featureIsland || focusProtocol >= 3) {
-            if (hasFocusPermission(context)) return Mode.ISLAND
-            Log.d(TAG, "island supported but focus permission off; falling through")
-        }
+        return (featureIsland || focusProtocol >= 3) && hasFocusPermission(context)
+    }
 
-        // 2. Google Live Updates: needs API 36 (Android 16 QPR1). The method
+    private fun detectLiveUpdate(context: Context): Boolean {
+        // Google Live Updates: needs API 36 (Android 16 QPR1). The method
         // itself landed in the same release, but QPR updates keep the API
         // level, so the try/catch also covers Android 16.0 devices without
         // the promoted-notification stack.
-        if (Build.VERSION.SDK_INT >= 36 && canPostPromotedNotifications(context)) {
-            return Mode.LIVE_UPDATE
-        }
-
-        return Mode.PLAIN
+        return Build.VERSION.SDK_INT >= 36 && canPostPromotedNotifications(context)
     }
 
     private fun sysPropBoolean(key: String, def: Boolean): Boolean = try {

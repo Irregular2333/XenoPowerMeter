@@ -1,20 +1,17 @@
 package com.irregular.xenopowermeter.ui.theme
 
 import android.app.Activity
-import androidx.compose.foundation.LocalOverscrollFactory
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
 import com.irregular.xenopowermeter.AppSettings
-import com.irregular.xenopowermeter.ui.BouncyOverscrollFactory
 
 private val DarkColorScheme = darkColorScheme(
     primary = Color(0xFF009FAA),
@@ -58,16 +55,8 @@ fun XenoPowerMeterTheme(
         }
     }
 
-    // Replace the platform stretch with a translation-only rubber band (see
-    // BouncyOverscroll): the platform stretch re-records the content into a
-    // RenderNode every frame, and the glass surfaces' backdrop snapshots do not
-    // survive that cleanly (the pill blinks when the stretch snaps back). The
-    // translation-only bounce keeps every pixel where it was, so the snapshot
-    // stays valid and the glass never loses its base.
-    CompositionLocalProvider(LocalOverscrollFactory provides BouncyOverscrollFactory) {
-        MaterialTheme(
-            colorScheme = colorScheme,
-            content = content
-        )
-    }
+    MaterialTheme(
+        colorScheme = colorScheme,
+        content = content
+    )
 }

@@ -4,14 +4,12 @@ import androidx.activity.compose.PredictiveBackHandler
 import androidx.annotation.ArrayRes
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Easing
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -36,11 +34,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.foundation.border
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -53,12 +50,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.graphics.BlendMode
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
@@ -68,15 +61,29 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.irregular.xenopowermeter.R
-import com.irregular.xenopowermeter.ui.GlassRimHighlight
-import com.irregular.xenopowermeter.ui.ProgressiveTopBlur
+import com.haooz.nexioui.card.Card as NexioCard
+import com.haooz.nexioui.card.CardDefaults as NexioCardDefaults
+import com.haooz.nexioui.interaction.InteractiveHighlight
+import com.haooz.nexioui.material.NexioMaterial
+import com.haooz.softglass.backdrop.GlassBackdrop
+import com.haooz.softglass.backdrop.GlassEffectScope
+import com.haooz.softglass.backdrop.drawBackdrop
+import com.haooz.softglass.backdrop.effects.blur
+import com.haooz.softglass.backdrop.effects.runtimeShaderEffect
+import com.haooz.softglass.glass.BrightTone
+import com.haooz.softglass.glass.CustomizeFill
+import com.haooz.softglass.glass.SOFT_GLASS_LIVE_SHADER
+import com.haooz.softglass.glass.applySoftGlassLive
+import com.irregular.xenopowermeter.ui.glassDragTransform
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import com.haooz.nexioui.progressiveblurtopbar.ProgressiveBlurTopEdge
+import com.haooz.softglass.backdrop.backdrops.layerBackdrop
+import com.haooz.softglass.backdrop.backdrops.rememberLayerBackdrop
 import com.irregular.xenopowermeter.ui.rememberTopEdgeProgress
 import com.irregular.xenopowermeter.ui.scrollEdgeContentFade
 import com.irregular.xenopowermeter.ui.theme.AppColors
-import com.kyant.backdrop.backdrops.emptyBackdrop
-import com.kyant.backdrop.backdrops.layerBackdrop
-import com.kyant.backdrop.backdrops.rememberLayerBackdrop
-import com.kyant.backdrop.drawBackdrop
 import kotlin.math.pow
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -91,25 +98,29 @@ import kotlinx.coroutines.launch
  */
 private data class ChangelogRelease(
     val version: String,
+    /** Release date as shown verbatim on the card ("2026.12.3"). */
+    val date: String,
     @ArrayRes val itemsRes: Int,
     val isLatest: Boolean = false
 )
 
 /** Newest first — the newest card sits at the top of the page. */
 private val changelogReleases = listOf(
-    ChangelogRelease("2.2.4", R.array.changelog_2_2_4, isLatest = true),
-    ChangelogRelease("2.2.3", R.array.changelog_2_2_3),
-    ChangelogRelease("2.2.2", R.array.changelog_2_2_2),
-    ChangelogRelease("2.2.1", R.array.changelog_2_2_1),
-    ChangelogRelease("2.2.0", R.array.changelog_2_2_0),
-    ChangelogRelease("2.1.0", R.array.changelog_2_1_0),
-    ChangelogRelease("2.0.3", R.array.changelog_2_0_3),
-    ChangelogRelease("2.0.2", R.array.changelog_2_0_2),
-    ChangelogRelease("2.0.1", R.array.changelog_2_0_1),
-    ChangelogRelease("2.0.0", R.array.changelog_2_0_0),
-    ChangelogRelease("1.4.0", R.array.changelog_1_4_0),
-    ChangelogRelease("1.3.0", R.array.changelog_1_3_0),
-    ChangelogRelease("1.2.0", R.array.changelog_1_2_0)
+    ChangelogRelease("3.0.0", "2026.12.8", R.array.changelog_3_0_0, isLatest = true),
+    ChangelogRelease("2.2.4", "2026.12.3", R.array.changelog_2_2_4),
+    ChangelogRelease("2.2.3", "2026.11.29", R.array.changelog_2_2_3),
+    ChangelogRelease("2.2.2", "2026.11.18", R.array.changelog_2_2_2),
+    ChangelogRelease("2.2.1", "2026.11.17", R.array.changelog_2_2_1),
+    ChangelogRelease("2.2.0", "2026.11.15", R.array.changelog_2_2_0),
+    ChangelogRelease("2.1.0", "2026.11.5", R.array.changelog_2_1_0),
+    ChangelogRelease("2.0.3", "2026.11.3", R.array.changelog_2_0_3),
+    ChangelogRelease("2.0.2", "2026.9.15", R.array.changelog_2_0_2),
+    ChangelogRelease("2.0.1", "2026.9.13", R.array.changelog_2_0_1),
+    ChangelogRelease("2.0.0", "2026.9.12", R.array.changelog_2_0_0),
+    ChangelogRelease("1.5.0", "2026.9.9", R.array.changelog_1_5_0),
+    ChangelogRelease("1.4.0", "2026.9.7", R.array.changelog_1_4_0),
+    ChangelogRelease("1.3.0", "2026.9.7", R.array.changelog_1_3_0),
+    ChangelogRelease("1.2.0", "2026.9.6", R.array.changelog_1_2_0)
 )
 
 /** Widest the column(s) are allowed to get on a very large tablet. */
@@ -204,6 +215,10 @@ fun ChangelogScreen(
         WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     // One line of title, so the bar only needs the compact app-bar height.
     val headerHeight = statusBarTop + 48.dp
+
+    // Top blur band: status bar + 55dp, with the content fade running 10dp
+    // past the band so the boundary is invisible.
+    val topBandHeight = statusBarTop + 55.dp
 
     // Snapshot of the scrolling grid alone, for the material that softens the
     // seam under the header.
@@ -363,7 +378,7 @@ fun ChangelogScreen(
                     // are recorded; the blur then never sits over sharp text.
                     .scrollEdgeContentFade(
                         progress = { topEdgeProgress.value },
-                        headerHeight = headerHeight,
+                        headerHeight = topBandHeight + 10.dp,
                         headerTop = statusBarTop
                     ),
                 contentPadding = PaddingValues(
@@ -389,17 +404,19 @@ fun ChangelogScreen(
 
             // Cards scroll all the way to the top of the window, state bar
             // included, and melt on their way there instead of meeting a solid
-            // plate that cut them off mid-card. The slab reaches full strength
-            // at the status bar and fades to nothing 34dp under the header,
-            // where the cards' own fade has already brought sharpness back.
-            ProgressiveTopBlur(
+            // plate that cut them off mid-card. Same recipe as the settings
+            // page: 20dp peak blur, the alpha fade only over the last 15% of
+            // the band, and the content fade running 10dp past the band so the
+            // two boundaries line up invisibly.
+            ProgressiveBlurTopEdge(
                 backdrop = pageBackdrop,
                 progress = { topEdgeProgress.value },
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .widthIn(max = ContentMaxWidth),
-                bandHeight = headerHeight,
-                maxBlur = 18.dp
+                bandHeight = topBandHeight,
+                maxBlur = 20.dp,
+                edgeFadeStart = 0.85f
             )
 
             // Title row, no plate behind it: content runs underneath and the
@@ -420,7 +437,7 @@ fun ChangelogScreen(
                         .height(48.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    ChangelogBackButton(onClick = { close() })
+                    ChangelogBackButton(onClick = { close() }, backdrop = pageBackdrop)
 
                     Spacer(modifier = Modifier.width(12.dp))
 
@@ -445,25 +462,38 @@ private fun ReleaseCard(
     val items = stringArrayResource(release.itemsRes)
     val onBackground = MaterialTheme.colorScheme.onBackground
 
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = cardColor),
-        // The current release gets a hairline rim so it reads as the top of
-        // the list even when it has already scrolled half out of frame.
-        border = if (release.isLatest) {
-            BorderStroke(1.dp, accent.copy(alpha = 0.35f))
-        } else {
-            null
-        }
+    NexioCard(
+        modifier = Modifier
+            .fillMaxWidth()
+            // The current release gets a hairline rim so it reads as the top of
+            // the list even when it has already scrolled half out of frame.
+            // NexioUI's card has no border parameter, so the rim rides on the
+            // modifier chain in front of the card's own clip.
+            .then(
+                if (release.isLatest) Modifier.border(
+                    BorderStroke(1.dp, accent.copy(alpha = 0.35f)),
+                    RoundedCornerShape(16.dp)
+                ) else Modifier
+            ),
+        cornerRadius = 16.dp,
+        colors = NexioCardDefaults.defaultColors(color = cardColor)
     ) {
         Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 Text(
-                    text = release.version,
+                    text = stringResource(R.string.changelog_version_format, release.version),
                     fontSize = 19.sp,
                     fontWeight = FontWeight.Bold,
                     color = onBackground
+                )
+                Spacer(modifier = Modifier.weight(1f))
+                Text(
+                    text = release.date,
+                    fontSize = 14.sp,
+                    color = onBackground.copy(alpha = 0.55f)
                 )
             }
 
@@ -502,87 +532,136 @@ private fun ReleaseItem(text: String, accent: androidx.compose.ui.graphics.Color
 }
 
 /**
- * The header's back disc — the same piece of glass as the landscape action
- * circles: the rim catches the 45° light, a press scales the whole disc, and a
- * pool of light follows the finger. No haptic on purpose: the app only buzzes
- * on the bottom bar, the rail and those three circles.
+ * The header's back disc — the home pills' soft-glass recipe cut into a
+ * circle: NexioUI's [InteractiveHighlight] spotlight follows the finger, the
+ * press grows the disc 2dp, and a drag stretches it along the pull while it
+ * leans after the finger (the shared [glassDragTransform], the same math the
+ * control-bar pills use). No haptic on purpose: the app only buzzes on the
+ * bottom bar, the rail and the home circles.
+ *
+ * The surface samples [pageBackdrop] — the scrolling grid's own recorded
+ * layer, which the disc is not part of (a glass node must never sample the
+ * layer it is part of). Real glass, then: what refracts through the disc is
+ * the actual content sliding behind it, not a stand-in colour. A local flat
+ * patch was tried first and failed — an opaque 40dp square of page colour
+ * painted over the header visibly covered the blurred content sliding under
+ * the band (a white block in light mode, a black one in dark).
  */
 @Composable
-private fun ChangelogBackButton(onClick: () -> Unit) {
-    val interactionSource = remember { MutableInteractionSource() }
-    val pressed by interactionSource.collectIsPressedAsState()
-    val progress by animateFloatAsState(
-        targetValue = if (pressed) 1f else 0f,
-        animationSpec = spring(dampingRatio = 0.5f, stiffness = 300f),
-        label = "changelogBackPress"
-    )
+private fun ChangelogBackButton(
+    onClick: () -> Unit,
+    backdrop: GlassBackdrop
+) {
+    val animationScope = rememberCoroutineScope()
+    val isDark = AppColors.isDarkTheme()
     val discColor = AppColors.cardColor()
     val iconTint = AppColors.linkColor()
-    // The pale disc takes a gentler pool: the alpha that reads as light on the
-    // dark card clips to flat white here.
-    val haloPeak = if (MaterialTheme.colorScheme.background.luminance() < 0.5f) 0.26f else 0.18f
 
-    // The disc is its own piece of glass. Nothing but the solid header sits
-    // behind it, so the backdrop is empty and the tint fills the shape — the
-    // rim is the part that makes it read as glass.
-    val surface = remember(discColor) {
+    val isDarkState = rememberUpdatedState(isDark)
+    val highlight = remember(animationScope) {
+        InteractiveHighlight(animationScope = animationScope, isDark = { isDarkState.value })
+    }
+    // The material recipe is the library's own: chromeGlassStyle applies the
+    // tier's refraction / edge light, CustomizeFill carries the app's card
+    // colour.
+    val style = remember(isDark, discColor) {
+        NexioMaterial.chromeGlassStyle(
+            isDark = isDark,
+            fill = CustomizeFill(discColor),
+            tone = BrightTone,
+        )
+    }
+    val glassBlurDp = NexioMaterial.glassBlurDp()
+    val effectsOn = NexioMaterial.glassEffectsEnabled()
+    val shapeBlock: () -> Shape = remember { { CircleShape } }
+    val effects: GlassEffectScope.() -> Unit = remember(glassBlurDp, effectsOn, style) {
+        {
+            if (effectsOn) {
+                blur(glassBlurDp.dp.toPx())
+                runtimeShaderEffect(
+                    // The key is the program cache id: different sizes must not
+                    // share it, or their uniforms overwrite each other.
+                    key = "XenoChangelogDisc_${size.width.toInt()}x${size.height.toInt()}",
+                    shaderString = SOFT_GLASS_LIVE_SHADER,
+                    uniformShaderName = "content",
+                ) {
+                    applySoftGlassLive(style = style, panelWidth = size.width, panelHeight = size.height, padding = padding)
+                }
+            }
+        }
+    }
+    // No-material tier only: the glass shader is what normally paints the fill,
+    // so without it the container colour has to step in or the disc becomes a
+    // hole. The 3% press veil is the library's own (TextButton → buttonOnDrawSurface).
+    val onDrawSurface: DrawScope.() -> Unit = remember(discColor, highlight) {
+        {
+            drawRect(discColor)
+            drawRect(Color.Black.copy(alpha = 0.03f * highlight.pressProgress))
+        }
+    }
+    val surface = remember(backdrop, shapeBlock, effects, effectsOn, onDrawSurface) {
         Modifier.drawBackdrop(
-            backdrop = emptyBackdrop(),
-            shape = { CircleShape },
-            effects = {},
-            highlight = GlassRimHighlight,
+            backdrop = backdrop,
             shadow = null,
-            innerShadow = null,
-            onDrawSurface = { drawRect(discColor) }
+            shape = shapeBlock,
+            effects = effects,
+            onDrawSurface = if (effectsOn) null else onDrawSurface,
+            // Press scale and drag stretch ride the glass layer, so the disc
+            // and its arrow deform as one piece — the pills' exact recipe.
+            layerBlock = {
+                val drag = glassDragTransform(
+                    width = size.width,
+                    height = size.height,
+                    pressProgress = highlight.pressProgress,
+                    offset = highlight.offset,
+                    density = this,
+                )
+                scaleX = drag.scaleX
+                scaleY = drag.scaleY
+            },
         )
     }
 
     Box(
         modifier = Modifier
             .size(40.dp)
-            // The scale wraps the glass too, so the disc grows as one piece.
+            // The translate lives one layer above the glass, exactly as in
+            // TextButton: the finger drags the whole disc while the
+            // stretch stays inside the glass node.
             .graphicsLayer {
-                val scale = 1f + 0.10f * progress
-                scaleX = scale
-                scaleY = scale
+                clip = false
+                val drag = glassDragTransform(
+                    width = size.width,
+                    height = size.height,
+                    pressProgress = highlight.pressProgress,
+                    offset = highlight.offset,
+                    density = this,
+                )
+                translationX = drag.translationX
+                translationY = drag.translationY
             }
-            .then(surface)
-            // The pool stays inside the circle; unclipped it would spill onto
-            // the header and read as the page reacting instead of the button.
-            .clip(CircleShape)
-            .drawWithContent {
-                if (progress > 0.001f) {
-                    // The disc lifts a touch, then a core of light pools in the
-                    // middle with a long falloff towards the rim.
-                    drawRect(
-                        Color.White.copy(alpha = 0.05f * progress),
-                        blendMode = BlendMode.Plus
-                    )
-                    drawCircle(
-                        brush = Brush.radialGradient(
-                            0f to Color.White.copy(alpha = haloPeak * progress),
-                            0.38f to Color.White.copy(alpha = haloPeak * 0.7f * progress),
-                            1f to Color.Transparent
-                        ),
-                        radius = size.minDimension * 0.95f,
-                        blendMode = BlendMode.Plus
-                    )
-                }
-                drawContent()
-            }
-            .clickable(
-                interactionSource = interactionSource,
-                indication = null,
-                role = Role.Button,
-                onClick = onClick
-            ),
-        contentAlignment = Alignment.Center
-    ) {
-        Icon(
-            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-            contentDescription = stringResource(R.string.back),
-            tint = iconTint,
-            modifier = Modifier.size(20.dp)
-        )
-    }
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    role = Role.Button,
+                    onClick = onClick
+                )
+                .then(surface)
+                // The light sits above the glass but under the arrow, the same
+                // order TextButton uses. The full drag tracker — not the
+                // press-only one: press-only never reports a position, so the
+                // spotlight stayed pinned to its initial point. This tracker
+                // never consumes the pointer either, so the clickable above
+                // still gets its tap.
+                .then(highlight.modifier)
+                .then(highlight.gestureModifier),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                contentDescription = stringResource(R.string.back),
+                tint = iconTint,
+                modifier = Modifier.size(20.dp)
+            )
+        }
 }

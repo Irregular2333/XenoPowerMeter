@@ -19,19 +19,26 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.graphics.BlendMode
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -42,19 +49,33 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.TextUnitType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
 import com.irregular.xenopowermeter.R
 import com.irregular.xenopowermeter.AppSettings
 import com.irregular.xenopowermeter.AppSettings.ChartAxisMetric
 import com.irregular.xenopowermeter.data.converter.DataConverter
-import com.irregular.xenopowermeter.ui.BarPressState
-import com.irregular.xenopowermeter.ui.GlassRimHighlight
-import com.irregular.xenopowermeter.ui.RecordingRimHighlight
-import com.irregular.xenopowermeter.ui.barPressSource
+import com.haooz.nexioui.button.ButtonDefaults
+import com.haooz.nexioui.button.FlatTextButton
+import com.haooz.nexioui.interaction.InteractiveHighlight
+import com.haooz.nexioui.material.NexioMaterial
+import com.haooz.nexioui.overlaydialog.OverlayDialog
+import com.haooz.softglass.backdrop.GlassBackdrop
+import com.haooz.softglass.backdrop.GlassEffectScope
+import com.haooz.softglass.backdrop.backdrops.rememberCanvasBackdrop
+import com.haooz.softglass.backdrop.drawBackdrop
+import com.haooz.softglass.backdrop.effects.blur
+import com.haooz.softglass.backdrop.effects.runtimeShaderEffect
+import com.haooz.softglass.glass.BrightLargeTone
+import com.haooz.softglass.glass.BrightTone
+import com.haooz.softglass.glass.CustomizeFill
+import com.haooz.softglass.glass.SOFT_GLASS_LIVE_SHADER
+import com.haooz.softglass.glass.applySoftGlassLive
+import com.haooz.softglass.shape.ContinuousCapsule
+import com.haooz.softglass.shape.ContinuousRoundedRectangle
 import com.irregular.xenopowermeter.ui.isTabletLandscape
 import com.irregular.xenopowermeter.ui.theme.AppColors
-import com.kyant.backdrop.backdrops.emptyBackdrop
-import com.kyant.backdrop.drawBackdrop
 import com.irregular.xenopowermeter.viewmodel.WaveformViewModel
+import com.irregular.xenopowermeter.ui.glassDragTransform
 
 @Composable
 fun MainScreen(viewModel: WaveformViewModel) {
@@ -66,7 +87,33 @@ fun MainScreen(viewModel: WaveformViewModel) {
         viewModel.setOrientation(isLandscape)
     }
 
+    // Sampling source for the value card and the three action pills. The
+    // glass sits on flat page background, and the old sampling layer recorded
+    // nothing but that one colour — so the layer is gone entirely. The source
+    // is now a bare canvas painting the page colour over the WHOLE sampling
+    // clip (nativeCanvas.drawColor fills the clip regardless of the record
+    // translate, exactly the dialog's underlay recipe). A canvas source has
+    // no bounds: the card can be dragged past the screen edge, and in
+    // landscape the extended record node never reached the screen edge anyway
+    // (the page is narrower than the screen by the rail insets), so the
+    // grey-block class of bugs is impossible by construction.
+    val pageBgColorState = rememberUpdatedState(MaterialTheme.colorScheme.background)
+    val pageFlatOnDraw: DrawScope.() -> Unit = remember {
+        {
+            drawContext.canvas.nativeCanvas.drawColor(
+                pageBgColorState.value.toArgb(),
+                android.graphics.BlendMode.SRC,
+            )
+        }
+    }
+    val pageBackdrop = rememberCanvasBackdrop(pageFlatOnDraw)
+
     Box(modifier = Modifier.fillMaxSize()) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.background)
+        )
         // In landscape the pager page already reserves the rail and applies the
         // shared gutters (MainActivity → RailPageStart), so the screen must not
         // add its own on top or the value card would sit 8dp further in than the
@@ -82,7 +129,7 @@ fun MainScreen(viewModel: WaveformViewModel) {
             // state (1Hz values / 4Hz waveform) internally, so those updates
             // recompose only their subtrees — never the button bar or the
             // screen-level layout.
-            ValuePanel(viewModel)
+            ValuePanel(viewModel, backdrop = pageBackdrop)
             if (!isLandscape) {
                 // Landscape moved the three actions onto the rail's glass
                 // circles (MainActivity → RailActionButton); the column gives
@@ -91,6 +138,7 @@ fun MainScreen(viewModel: WaveformViewModel) {
                 ControlBar(
                     isConnected = isConnected,
                     isRecording = isRecording,
+                    backdrop = pageBackdrop,
                     onConnect = { viewModel.connect() },
                     onDisconnect = { viewModel.disconnect() },
                     onToggleRecording = { viewModel.toggleRecording() },
@@ -109,124 +157,156 @@ fun MainScreen(viewModel: WaveformViewModel) {
 }
 
 /**
- * A pill of the same glass as the landscape action circles: the rim catches
- * the 45° light, a press dips the pill under a spring and pools light at the
- * finger. No ripple on purpose — glass answers with light, not ink. Disabled
- * pills neither react nor light up: their surface falls back to the muted
- * gray the old FilledTonalButtons used, and their content dims with it.
+ * A pill wearing NexioUI's soft-glass material: the same blur + soft-glass
+ * shader + follow-the-finger press highlight that the library's own
+ * TextButton / IconButton use, so the three home actions belong to one glass
+ * family with the bottom bar and the tablet rail. The surface samples
+ * [backdrop], a page-level layer that does not contain the pills themselves —
+ * a layer must never sample the content it is recording.
+ *
+ * No ripple on purpose: glass answers with light, not ink. Disabled pills keep
+ * the old colour logic (the muted gray on a pale page, a darkened teal on the
+ * black one) and dim their content.
  */
 @Composable
 private fun GlassPill(
     onClick: () -> Unit,
     tint: Color,
+    backdrop: GlassBackdrop,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
-    recording: Boolean = false,
     content: @Composable RowScope.() -> Unit
 ) {
-    val scope = rememberCoroutineScope()
-    val pressState = remember(scope) { BarPressState(scope) }
-    // A disabled pill drops its tint for the Material3 disabled-container
-    // gray, so e.g. "record" without a device still reads as off — the old
-    // FilledTonalButton look — instead of a pale but colored pill.
-    // In dark mode that gray (12% onSurface) sinks into the black page, and
-    // alpha-fading the dark teal makes it darker still (dark × transparent
-    // × black background). Darken instead: an OPAQUE tint stepped BELOW the
-    // enabled pills' colour, so the row reads bright → mid → dim while the
-    // disabled pill stays legible against the black page; the "off" state
-    // itself is carried by the dimmed content.
-    // The red recording glass is blended upstream (RecordButton cross-fades
-    // the tint), so the pill never hard-swaps between teal and red.
-    val isRecordingPill = recording
+    val animationScope = rememberCoroutineScope()
+    val haptic = LocalHapticFeedback.current
     val isDark = AppColors.isDarkTheme()
     val surfaceTint = when {
         enabled -> tint
         isDark -> lerp(tint, Color.Black, 0.25f)
-        else -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f)
+        // Opaque on purpose: the glass fill treats the colour as paint and
+        // drops its alpha, so a 12%-black tint would land as solid graphite.
+        // Composite it over the page first — the same light gray the old
+        // disabled container showed.
+        else -> MaterialTheme.colorScheme.onSurface
+            .copy(alpha = 0.12f)
+            .compositeOver(MaterialTheme.colorScheme.background)
     }
-    // Deep surfaces take a stronger halo; on a pale one the same alpha clips
-    // to outright white instead of reading as light. These pills are small,
-    // so the pool runs hotter and tighter than the bar's — at the bar's
-    // levels the light measured +5 brightness, invisible under a thumb.
-    val haloPeak = if (surfaceTint.luminance() < 0.5f) 0.13f else 0.085f
-    // The glass node must see theme switches. Capturing surfaceTint in the
-    // remembered draw lambda froze the disabled pill at the previous theme's
-    // colour: composition updated (the label recoloured), the surface draw
-    // didn't — the recorded pill stayed dark-disabled on a light page after
-    // dark→light. So the draw reads a State instead: rememberUpdatedState
-    // keeps one identity forever, and a snapshot read inside the draw scope
-    // makes any colour change invalidate the layer itself. Rebuilding the
-    // modifier is then only needed when the rim highlight swaps.
-    val surfaceTintState = rememberUpdatedState(surfaceTint)
-    val haloPeakState = rememberUpdatedState(haloPeak)
-    val surface = remember(isRecordingPill) {
-        Modifier.drawBackdrop(
-            backdrop = emptyBackdrop(),
-            shape = { RoundedCornerShape(50) },
-            effects = {},
-            highlight = if (isRecordingPill) RecordingRimHighlight else GlassRimHighlight,
-            shadow = null,
-            innerShadow = null,
-            onDrawSurface = {
-                drawRect(surfaceTintState.value)
-            },
-            onDrawFront = {
-                val progress = pressState.progress.value
-                if (progress > 0.001f) {
-                    val peak = haloPeakState.value
-                    val center = pressState.finger.value
-                    val radius = size.minDimension * 1.3f
-                    drawCircle(
-                        brush = Brush.radialGradient(
-                            0f to Color.White.copy(alpha = peak * progress),
-                            0.5f to Color.White.copy(alpha = peak * progress),
-                            1f to Color.Transparent,
-                            center = center,
-                            radius = radius
-                        ),
-                        radius = radius,
-                        center = center,
-                        blendMode = BlendMode.Plus
-                    )
+    val isDarkState = rememberUpdatedState(isDark)
+    val highlight = remember(animationScope) {
+        InteractiveHighlight(animationScope = animationScope, isDark = { isDarkState.value })
+    }
+    // The material recipe is the library's own: chromeGlassStyle applies the
+    // tier's refraction / edge light, CustomizeFill carries the app's teal.
+    val style = remember(isDark, surfaceTint) {
+        NexioMaterial.chromeGlassStyle(
+            isDark = isDark,
+            fill = CustomizeFill(surfaceTint),
+            tone = BrightTone,
+        )
+    }
+    val glassBlurDp = NexioMaterial.glassBlurDp()
+    val effectsOn = NexioMaterial.glassEffectsEnabled()
+    val shape = remember { ContinuousCapsule() }
+    val shapeBlock: () -> Shape = remember(shape) { { shape } }
+    val effects: GlassEffectScope.() -> Unit = remember(glassBlurDp, effectsOn, style) {
+        {
+            if (effectsOn) {
+                blur(glassBlurDp.dp.toPx())
+                runtimeShaderEffect(
+                    // The key is the program cache id: different sizes must not
+                    // share it, or their uniforms overwrite each other.
+                    key = "XenoGlassPill_${size.width.toInt()}x${size.height.toInt()}",
+                    shaderString = SOFT_GLASS_LIVE_SHADER,
+                    uniformShaderName = "content",
+                ) {
+                    applySoftGlassLive(style = style, panelWidth = size.width, panelHeight = size.height, padding = padding)
                 }
             }
+        }
+    }
+    // No-material tier only: the glass shader is what normally paints the fill,
+    // so without it the container colour has to step in or the pill becomes a
+    // hole. The 3% press veil is the library's own (TextButton → buttonOnDrawSurface).
+    val onDrawSurface: DrawScope.() -> Unit = remember(surfaceTint, highlight) {
+        {
+            drawRect(surfaceTint)
+            drawRect(Color.Black.copy(alpha = 0.03f * highlight.pressProgress))
+        }
+    }
+    val surface = remember(backdrop, shapeBlock, effects, effectsOn, onDrawSurface) {
+        Modifier.drawBackdrop(
+            backdrop = backdrop,
+            shadow = null,
+            shape = shapeBlock,
+            effects = effects,
+            onDrawSurface = if (effectsOn) null else onDrawSurface,
+            // The press scale and the drag stretch ride the glass layer, so the
+            // pill and its label deform as one piece.
+            layerBlock = {
+                val drag = glassDragTransform(
+                    width = size.width,
+                    height = size.height,
+                    pressProgress = highlight.pressProgress,
+                    offset = highlight.offset,
+                    density = this,
+                )
+                scaleX = drag.scaleX
+                scaleY = drag.scaleY
+            },
         )
     }
     val interactionSource = remember { MutableInteractionSource() }
-    // emptyBackdrop() gives the glass node no invalidation driver of its own:
-    // after the first draw the node never re-renders, so a theme switch that
-    // merely updates the draw lambda left the old colour baked in — the
-    // recorded pill stayed dark-disabled on a light page after dark→light,
-    // and near-black after light→dark (light's onSurface-12% over black).
-    // The nav bar survives because its backdrop churns constantly. Re-key
-    // the whole pill on the disabled-theme inputs so the node is torn down
-    // and redrawn fresh on a theme flip; the record cross-fade keeps the
-    // key stable so it still animates through modifier updates.
-    key(enabled, isDark) {
+    Box(
+        modifier = modifier
+            .graphicsLayer {
+                // The translate lives one layer above the glass, exactly as in
+                // TextButton: the finger drags the whole pill while the stretch
+                // stays inside the glass node.
+                clip = false
+                // tanh-damped translation: the pill leans towards the finger
+                // without ever leaving its slot.
+                val drag = glassDragTransform(
+                    width = size.width,
+                    height = size.height,
+                    pressProgress = highlight.pressProgress,
+                    offset = highlight.offset,
+                    density = this,
+                )
+                translationX = drag.translationX
+                translationY = drag.translationY
+            }
+    ) {
         Box(
-            modifier = modifier
-                // The scale wraps the glass too, so the pill grows as one piece.
-                .graphicsLayer {
-                    val scale = 1f + 0.05f * pressState.progress.value
-                    scaleX = scale
-                    scaleY = scale
-                }
-                .then(surface)
-                // Disabled pills stay inert: no press tracking, no light.
-                .then(if (enabled) Modifier.barPressSource(pressState) else Modifier)
+            modifier = Modifier
                 .clickable(
                     interactionSource = interactionSource,
                     indication = null,
                     enabled = enabled,
-                    onClick = onClick
+                    role = Role.Button,
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                        onClick()
+                    }
                 )
-                .defaultMinSize(minHeight = 40.dp),
+                .then(surface)
+                // The light sits above the glass but under the label, the same
+                // order TextButton uses.
+                .then(highlight.modifier)
+                // The library's full drag tracker — not the press-only one.
+                // Press-only never reports a position, so the spotlight stayed
+                // pinned to its initial point and the drag offset never left
+                // zero. This tracker never consumes the pointer either, so the
+                // clickable above still gets its tap and a pager swipe still
+                // reaches the pager.
+                .then(if (enabled) highlight.gestureModifier else Modifier)
+                // The original footprint: a 40dp capsule with a 12/10 inset.
+                // TextButton's 48dp + 12/12 read a full size too big here.
+                .defaultMinSize(minHeight = 40.dp)
+                .padding(horizontal = 12.dp, vertical = 10.dp),
             contentAlignment = Alignment.Center
         ) {
             Row(
-                modifier = Modifier
-                    .padding(horizontal = 12.dp, vertical = 10.dp)
-                    .alpha(if (enabled) 1f else 0.45f),
+                modifier = Modifier.alpha(if (enabled) 1f else 0.45f),
                 verticalAlignment = Alignment.CenterVertically,
                 content = content
             )
@@ -238,6 +318,7 @@ private fun GlassPill(
 fun ControlBar(
     isConnected: Boolean,
     isRecording: Boolean,
+    backdrop: GlassBackdrop,
     onConnect: () -> Unit,
     onDisconnect: () -> Unit,
     onToggleRecording: () -> Unit,
@@ -252,6 +333,7 @@ fun ControlBar(
         GlassPill(
             onClick = { if (isConnected) onDisconnect() else onConnect() },
             tint = connectButtonColor,
+            backdrop = backdrop,
             modifier = modifier
         ) {
             val icon = if (isConnected) Icons.Default.LinkOff else Icons.Default.Usb
@@ -292,8 +374,8 @@ fun ControlBar(
             onClick = onToggleRecording,
             enabled = isConnected,
             tint = pillTint,
+            backdrop = backdrop,
             modifier = modifier,
-            recording = isRecording,
             content = content
         )
     }
@@ -302,39 +384,58 @@ fun ControlBar(
     fun ClearButton(modifier: Modifier = Modifier) {
         var showClearDialog by remember { mutableStateOf(false) }
 
-        if (showClearDialog) {
-            // Resolve the strings here in the page composition — where the
-            // hot language switch provably re-resolves — and pass them in as
-            // plain values. A Dialog captures its locals when it opens, so
-            // stringResource inside the dialog can lag a language switch.
-            val title = stringResource(R.string.clear_waveform_confirm_title)
-            val message = stringResource(R.string.clear_waveform_confirm_message)
-            val confirmLabel = stringResource(R.string.confirm_clear)
-            val cancelLabel = stringResource(R.string.cancel)
-            AlertDialog(
-                onDismissRequest = { showClearDialog = false },
-                title = { Text(title) },
-                text = { Text(message) },
-                confirmButton = {
-                    TextButton(onClick = {
+        // Resolve the strings here in the page composition — where the
+        // hot language switch provably re-resolves — and pass them in as
+        // plain values. 正文删除后，问句那行直接作为弹窗标题。
+        val title = stringResource(R.string.clear_waveform_confirm_message)
+        val confirmLabel = stringResource(R.string.confirm_clear)
+        val cancelLabel = stringResource(R.string.cancel)
+
+        // NexioUI 玻璃确认弹窗：渲染进根 Scaffold 的弹层槽。
+        // 填充/文字色对齐快捷菜单（蓝青玻璃 + 85% 黑标题）。
+        OverlayDialog(
+            show = showClearDialog,
+            onDismissRequest = { showClearDialog = false },
+            title = title,
+            titleColor = if (AppColors.isDarkTheme()) AppColors.menuSummaryColor() else Color(0xFF00566B),
+            fill = CustomizeFill(AppColors.barColor().copy(alpha = 0.58f)),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                FlatTextButton(
+                    text = cancelLabel,
+                    onClick = { showClearDialog = false },
+                    modifier = Modifier.weight(1f),
+                textColor = AppColors.menuTitleColor(),
+                // 深色档 White@0.14：按钮面从暗玻璃上浮出来（见 MainActivity 同款注释）。
+                colors = ButtonDefaults.textButtonColors(
+                    color = if (AppColors.isDarkTheme()) Color.White else Color.Black,
+                    alpha = if (AppColors.isDarkTheme()) 0.14f else 0.10f,
+                ),
+                )
+                FlatTextButton(
+                    text = confirmLabel,
+                    onClick = {
                         showClearDialog = false
                         onClear()
-                    }) {
-                        Text(confirmLabel)
-                    }
-                },
-                dismissButton = {
-                    TextButton(onClick = { showClearDialog = false }) {
-                        Text(cancelLabel)
-                    }
-                }
-            )
+                    },
+                    modifier = Modifier.weight(1f),
+                    textColor = Color.White,
+                    colors = ButtonDefaults.textButtonColors(
+                        color = Color(0xFFE53935),
+                        alpha = 1f,
+                    ),
+                )
+            }
         }
 
         GlassPill(
             onClick = { showClearDialog = true },
             enabled = !isRecording,
             tint = barColor,
+            backdrop = backdrop,
             modifier = modifier
         ) {
             AutoSizeButtonContent(
@@ -346,7 +447,14 @@ fun ControlBar(
     }
 
     Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            // The pills translate with the finger, but a translated sibling
+            // still paints in declaration order: the chart is declared after
+            // this row, so dragging a pill down put it *under* the chart. The
+            // z-index lifts the whole row above its siblings — downward over
+            // the chart, and it stays above the value card on the way up.
+            .zIndex(1f),
         horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         ConnectButton(modifier = Modifier.weight(1f))
@@ -395,8 +503,81 @@ private fun AutoSizeButtonContent(
     }
 }
 
+/**
+ * 首页读数卡：静态软玻璃——采样页面底色、chrome 玻璃样式（材质着色器自带
+ * 边缘高光）。卡片是纯展示件，不做任何交互（无按压/拖拽形变与手势层），
+ * 形状与成色恒定。
+ */
 @Composable
-fun ValuePanel(viewModel: WaveformViewModel) {
+private fun GlassReadingCard(
+    backdrop: GlassBackdrop,
+    tint: Color,
+    modifier: Modifier = Modifier,
+    // 无材质档的兜底面色：玻璃填充色带复合补偿，直接当实色用会偏，
+    // 所以这里用未经补偿的原卡片色。
+    fallbackColor: Color,
+    content: @Composable () -> Unit,
+) {
+    val isDark = AppColors.isDarkTheme()
+    // 全宽大面板用大基调（与底栏一致）；填充即补偿后的卡片色，读数的对比度不变。
+    // 边缘高光由 softglass 材质着色器自己画，无需额外描边参数。
+    val style = remember(isDark, tint) {
+        NexioMaterial.chromeGlassStyle(
+            isDark = isDark,
+            fill = CustomizeFill(tint),
+            tone = BrightLargeTone,
+        )
+    }
+    val glassBlurDp = NexioMaterial.glassBlurDp()
+    val effectsOn = NexioMaterial.glassEffectsEnabled()
+    val shape = remember { RoundedCornerShape(12.dp) }
+    val shapeBlock: () -> Shape = remember(shape) { { shape } }
+    val effects: GlassEffectScope.() -> Unit = remember(glassBlurDp, effectsOn, style) {
+        {
+            if (effectsOn) {
+                blur(glassBlurDp.dp.toPx())
+                runtimeShaderEffect(
+                    // 不同尺寸不得共享 program 缓存键，否则 uniforms 互相覆写。
+                    key = "XenoGlassReadingCard_${size.width.toInt()}x${size.height.toInt()}",
+                    shaderString = SOFT_GLASS_LIVE_SHADER,
+                    uniformShaderName = "content",
+                ) {
+                    // 矩形卡必须显式给着色器圆角：药丸是胶囊（默认≈高度一半）
+                    // 省略无碍，矩形卡缺省会被着色器画成大圆角。
+                    applySoftGlassLive(
+                        style = style,
+                        panelWidth = size.width,
+                        panelHeight = size.height,
+                        padding = padding,
+                        radiusPx = 12.dp.toPx(),
+                    )
+                }
+            }
+        }
+    }
+    // 无材质档兜底：玻璃关时容器色顶上。
+    val onDrawSurface: DrawScope.() -> Unit = remember(fallbackColor) {
+        { drawRect(fallbackColor) }
+    }
+    Box(
+        modifier = modifier.then(
+            remember(backdrop, shapeBlock, effects, effectsOn, onDrawSurface) {
+                Modifier.drawBackdrop(
+                    backdrop = backdrop,
+                    shadow = null,
+                    shape = shapeBlock,
+                    effects = effects,
+                    onDrawSurface = if (effectsOn) null else onDrawSurface,
+                )
+            }
+        ),
+    ) {
+        content()
+    }
+}
+
+@Composable
+fun ValuePanel(viewModel: WaveformViewModel, backdrop: GlassBackdrop) {
     val voltage by viewModel.currentVoltage.collectAsState()
     val current by viewModel.currentCurrent.collectAsState()
     val avgPower by viewModel.averagePower.collectAsState()
@@ -425,12 +606,11 @@ fun ValuePanel(viewModel: WaveformViewModel) {
     val readingColumnHeight = with(LocalDensity.current) {
         MaterialTheme.typography.bodyLarge.lineHeight.toDp() * 2f
     }
-    // The reading card is a plain solid-colour rounded rectangle: no backdrop,
-    // no rim highlight, no press light — just the theme's card colour.
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(cardColor, RoundedCornerShape(12.dp))
+    GlassReadingCard(
+        backdrop = backdrop,
+        tint = AppColors.cardGlassTint(),
+        fallbackColor = cardColor,
+        modifier = Modifier.fillMaxWidth().zIndex(2f),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = if (isLandscape) 8.dp else 4.dp),
@@ -686,7 +866,7 @@ fun WaveformChart(
         modifier = modifier,
         colors = CardDefaults.cardColors(containerColor = chartBg),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-        shape = RoundedCornerShape(12.dp)
+        shape = ContinuousRoundedRectangle(12.dp)
     ) {
         Box(
             modifier = Modifier.fillMaxSize()
@@ -700,18 +880,38 @@ fun WaveformChart(
                 val hasRightAxis = rightMetric != ChartAxisMetric.NONE
                 val axisWidth = (if (isLandscape) 44f else if (screenWidth < 360) 29f else 36f).dp.toPx()
                 val bareMargin = 8f.dp.toPx()
-                val leftAxisW = if (hasLeftAxis) axisWidth else bareMargin
-                val rightAxisW = if (hasRightAxis) axisWidth else bareMargin
+                val tickLabelPadPx = 5.dp.toPx()
+                val tickLabelBaselinePx = 4.dp.toPx()
+                val tickLabelMarginPx = 6f.dp.toPx()
+                // 刻度全量显示：轴沟槽取「预设宽」与「该侧最宽刻度实测宽 +
+                // 标签间距 + 6dp 角部余量」的较大者——AUTO 空数据轴、µA/mW
+                // 长标签、未来任何格式改动都不会再被卡片边缘裁字。
+                val leftAxisW = if (hasLeftAxis && leftRange != null) {
+                    maxOf(
+                        axisWidth,
+                        (0..leftRange.steps).maxOf {
+                            leftTickPaint.measureText(
+                                formatAxisMetric(leftRange.tickValue(it), leftMetric)
+                            )
+                        } + tickLabelPadPx + tickLabelMarginPx,
+                    )
+                } else bareMargin
+                val rightAxisW = if (hasRightAxis && rightRange != null) {
+                    maxOf(
+                        axisWidth,
+                        (0..rightRange.steps).maxOf {
+                            rightTickPaint.measureText(
+                                formatAxisMetric(rightRange.tickValue(it), rightMetric)
+                            )
+                        } + tickLabelPadPx + tickLabelMarginPx,
+                    )
+                } else bareMargin
                 val topPad = (if (isLandscape) 13f else 9f).dp.toPx()
                 val bottomPad = (if (isLandscape) 29f else if (screenWidth < 360) 20f else 23f).dp.toPx()
                 val chartLeft = leftAxisW
                 val chartRight = size.width - rightAxisW
                 val chartTop = topPad
                 val chartBottom = size.height - bottomPad
-                // Tick-label offsets, resolved once per draw instead of once
-                // per tick inside the loops below.
-                val tickLabelPadPx = 5.dp.toPx()
-                val tickLabelBaselinePx = 4.dp.toPx()
                 val timeTickBaselinePx = bottomPad - tickLabelBaselinePx
                 val drawWidth = chartRight - chartLeft
                 val drawHeight = chartBottom - chartTop

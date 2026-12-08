@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="Theme.XenoPowerMeter" parent="Theme.AppCompat.Light.NoActionBar">
+    <style name="Theme.XenoPowerMeter" parent="android:Theme.Material.Light.NoActionBar">
         <item name="android:navigationBarColor">@android:color/transparent</item>
     </style>
 

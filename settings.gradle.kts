@@ -33,7 +33,12 @@ dependencyResolutionManagement {
 
 rootProject.name = "XenoPowerMeter"
 include(":app")
-include(":backdrop")
 
-// miuix 使用 Maven Central 0.9.5-rc02（含 glass/blur 模块），无需源码集成。
-// 若需跟进上游 main 分支，可将依赖改为 includeBuild（AGP 9.5.1 + Gradle 9.9+）。
+// NexioUI 0.1.5 使用仓库内自带的定制源码复合构建（保留菜单参数、二级菜单
+// 交互，以及弹窗补色、圆角和遮罩定制，详见 nexioui-0.1.5/XENO_CUSTOMIZATIONS.md）。
+// 按 group:name 显式替换 JitPack 构件，SoftGlass 由新库传递引入（JitPack 坐标）。
+includeBuild("nexioui-0.1.5") {
+    dependencySubstitution {
+        substitute(module("com.github.HaoZai000.NexioUI:nexioui")).using(project(":nexioui"))
+    }
+}

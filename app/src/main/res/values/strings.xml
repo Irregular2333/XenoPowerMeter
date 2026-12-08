@@ -15,7 +15,6 @@
     <string name="stop">Stop Recording</string>
     <string name="clear">Clear Data</string>
     <string name="clear_waveform">Clear Waveform</string>
-    <string name="clear_waveform_confirm_title">Clear Chart Data</string>
     <string name="clear_waveform_confirm_message">Clear the waveform and live statistics?</string>
     <string name="range">Range</string>
 
@@ -26,8 +25,9 @@
     <string name="record_duration_label">Recording duration</string>
     <string name="duration_value">%.2fs</string>
     <string name="export_data">Export Data</string>
-    <string name="export_option_bin">Export .bin file</string>
-    <string name="export_option_csv">Export .csv file</string>
+    <string name="export_format_title">Select the export format</string>
+    <string name="export_button_bin">bin file</string>
+    <string name="export_button_csv">csv file</string>
     <string name="export_bin_success">Exported %1$d records to %2$s</string>
     <string name="export_csv_success">Exported %1$d records to %2$s</string>
     <string name="export_dir_unknown">the selected folder</string>
@@ -60,9 +60,9 @@
     <string name="chart_axis_none">Hidden</string>
     <string name="chart_display">Chart Display</string>
     <string name="chart_quick_toggle">Home Quick Settings</string>
-    <string name="rail_position">Tablet Rail Position</string>
-    <string name="rail_left">Left</string>
-    <string name="rail_right">Right</string>
+    <string name="settings_rail_side">Rail Side (Large Screens)</string>
+    <string name="settings_rail_side_left">Left</string>
+    <string name="settings_rail_side_right">Right</string>
     <string name="recording_duration_limit">Recording Limit</string>
     <string name="recording_duration_value">%d min</string>
 
@@ -90,7 +90,11 @@
 
     <!-- Notification settings section -->
     <string name="settings_notification">Notifications</string>
-    <string name="notification_live_surface">Hyper Island / Live Updates</string>
+    <string name="notification_style">Notification Style</string>
+    <string name="notification_style_plain">Plain Notification</string>
+    <string name="notification_style_island">HyperOS Island</string>
+    <string name="notification_style_live_update">Live Updates</string>
+    <string name="island_unsupported_hint">This device doesn\'t seem to support HyperOS Island</string>
     <string name="island_slot_first">Hyper Island metric — primary</string>
     <string name="island_slot_second">Hyper Island metric — secondary</string>
     <string name="chip_metric_label">Live Updates chip metric</string>
@@ -113,7 +117,6 @@
 
     <!-- Export -->
     <string name="export_need_pause">Please stop recording before exporting</string>
-    <string name="clear_confirm_title">Clear Data</string>
     <string name="clear_recorded_data_confirm">Clear all recorded data? This cannot be undone.</string>
     <string name="confirm_clear">Confirm Clear</string>
     <string name="cancel">Cancel</string>
@@ -121,13 +124,36 @@
     <!-- About -->
     <string name="about_description">An Android app for collecting Power-Pico USB power meter data.</string>
     <string name="version_info">Version Info</string>
-    <string name="version_number">Version</string>
+    <string name="version_number">App Version</string>
+    <string name="nexio_ui" translatable="false">Nexio UI</string>
+    <string name="nexio_ui_version" translatable="false">0.1.5-26.12.7</string>
     <string name="build_date">Build Date</string>
     <string name="changelog">Changelog</string>
     <string name="changelog_title">Changelog</string>
+    <string name="changelog_version_format">Version %1$s</string>
     <string name="back">Back</string>
 
     <!-- Changelog entries. One array per release, read by ChangelogScreen. -->
+    <string-array name="changelog_3_0_0">
+        <item>Introduced the Nexio UI component library</item>
+        <item>Removed the three component libraries used previously</item>
+        <item>Improved the grid chart\'s visual presentation</item>
+        <item>Improved the visual presentation of the bottom bar and buttons</item>
+        <item>Improved the visual presentation of info cards, dialogs and option menus</item>
+        <item>Improved the notification type selection logic</item>
+        <item>Improved the app\'s progressive blur effect</item>
+        <item>Improved the content shown on the version info card</item>
+        <item>Improved the changelog page\'s content and presentation</item>
+        <item>Improved the app\'s navigation bar adaptation</item>
+        <item>Improved the interaction logic on large screens</item>
+        <item>Improved the sidebar switching animation on large screens</item>
+        <item>Improved the layout of some pages on large screens</item>
+        <item>Improved the app\'s storage usage and package size</item>
+        <item>Fixed a bug where grid chart axes were cut off</item>
+        <item>Fixed a bug where dialogs could display incorrectly in certain cases</item>
+        <item>Fixed a bug where quick buttons flickered when appearing</item>
+        <item>Fixed a bug where some devices could trigger the large-screen layout</item>
+    </string-array>
     <string-array name="changelog_2_2_4">
         <item>Improved keep-alive while recording</item>
         <item>Improved the progressive blur effect</item>
@@ -213,6 +239,10 @@
         <item>Fixed units not showing in some cases</item>
         <item>Fixed bottom bar and page conflicts in some cases</item>
     </string-array>
+    <string-array name="changelog_1_5_0">
+        <item>Added keep-screen-on while recording data</item>
+        <item>Added background keep-alive while recording data</item>
+    </string-array>
     <string-array name="changelog_1_3_0">
         <item>Added dark mode support (automatic switching)</item>
         <item>Fixed abnormal version number and build date</item>
@@ -227,12 +257,9 @@
     <string name="author_label">Author</string>
     <string name="special_thanks">Special Thanks</string>
     <string name="game">Game</string>
-    <string name="game_xenoblade">XenobladeX DE NS2E</string>
+    <string name="game_xenoblade">XenobladeX DE</string>
     <string name="github_power_pico">Power-Pico</string>
     <string name="github_nexio_schedule">NexioSchedule</string>
-    <string name="github_liquid_glass">Android Liquid Glass</string>
-    <string name="github_glasmio">Glasmio Compose</string>
-    <string name="github_miuix">miuix Compose</string>
     <string name="jrpg_thanks">JRPGs of my university life</string>
     <string name="and_also">And</string>
     <!-- Bottom navigation -->

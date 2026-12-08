@@ -6,7 +6,6 @@ import android.net.Uri
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -48,13 +47,15 @@ import com.irregular.xenopowermeter.ui.bottomEdgeContentFade
 import com.irregular.xenopowermeter.ui.RailPageEnd
 import com.irregular.xenopowermeter.ui.RailPageStart
 import com.irregular.xenopowermeter.ui.RailPageStart
+import com.irregular.xenopowermeter.ui.isTabletDevice
 import com.irregular.xenopowermeter.ui.isTabletLandscape
 import com.irregular.xenopowermeter.ui.theme.AppColors
-import top.yukonga.miuix.kmp.utils.MiuixIndication
-import com.kyant.backdrop.backdrops.layerBackdrop
-import com.kyant.backdrop.backdrops.rememberLayerBackdrop
-import com.irregular.xenopowermeter.ui.ProgressiveBottomBlur
-import com.irregular.xenopowermeter.ui.ProgressiveTopBlur
+import com.haooz.nexioui.card.Card as NexioCard
+import com.haooz.nexioui.card.CardDefaults as NexioCardDefaults
+import com.haooz.nexioui.progressiveblurtopbar.ProgressiveBlurBottomEdge
+import com.haooz.nexioui.progressiveblurtopbar.ProgressiveBlurTopEdge
+import com.haooz.softglass.backdrop.backdrops.layerBackdrop
+import com.haooz.softglass.backdrop.backdrops.rememberLayerBackdrop
 import com.irregular.xenopowermeter.ui.ScrollPageTitle
 import com.irregular.xenopowermeter.ui.TopBarMaterialHeight
 import com.irregular.xenopowermeter.ui.TopBarSkirt
@@ -73,7 +74,10 @@ private val dimColorMatrix = ColorMatrix(
 @Composable
 fun AboutScreen(onOpenChangelog: () -> Unit) {
     val screenHeightDp = LocalConfiguration.current.screenHeightDp
-    val isLandscape = isTabletLandscape()
+    // Two-column arrangement follows the DEVICE, not the orientation: a tablet
+    // gets the two-column About page in portrait too. The blur bands, gutters
+    // and bottom-bar clearances inside AboutPage still key off orientation.
+    val useTwoColumns = isTabletDevice()
     val view = LocalView.current
     val context = LocalContext.current
 
@@ -99,8 +103,8 @@ fun AboutScreen(onOpenChangelog: () -> Unit) {
     val scrollState = rememberScrollState()
     val imageHeightDp = (screenHeightDp * 0.27f).dp
 
-    if (isLandscape) {
-        LandscapeAboutLayout(
+    if (useTwoColumns) {
+        TwoColumnAboutLayout(
             scrollState = scrollState,
             imageHeightDp = imageHeightDp,
             context = context,
@@ -201,7 +205,7 @@ private fun AboutPage(
         // over this page too. With the bar on the side there is nothing to
         // melt into down here.
         if (!isLandscape) {
-            ProgressiveBottomBlur(
+            ProgressiveBlurBottomEdge(
                 backdrop = pageBackdrop,
                 modifier = Modifier.align(Alignment.BottomCenter),
                 bandHeight = BottomBarTopEdge + BottomMeltOverhang,
@@ -212,7 +216,7 @@ private fun AboutPage(
         // Hung off the image's bottom edge: content melts into the photo
         // instead of colliding with its hard edge, and only once it actually
         // slides underneath.
-        ProgressiveTopBlur(
+        ProgressiveBlurTopEdge(
             backdrop = pageBackdrop,
             progress = { topEdgeProgress.value },
             modifier = Modifier
@@ -277,7 +281,7 @@ private fun PortraitAboutLayout(
 }
 
 @Composable
-private fun LandscapeAboutLayout(
+private fun TwoColumnAboutLayout(
     scrollState: androidx.compose.foundation.ScrollState,
     imageHeightDp: androidx.compose.ui.unit.Dp,
     context: android.content.Context,
@@ -396,22 +400,24 @@ private fun AboutHeaderImage(imageHeightDp: androidx.compose.ui.unit.Dp, modifie
 }
 
 /**
- * The settings page's miuix press highlight, usable outside MiuixTheme:
- * MiuixIndication is self-contained (just a tint color + folme springs), so
- * pass the same labelColor the settings theme feeds MiuixTheme with and the
+ * The settings page's press-row highlight, usable outside any theme:
+ * PressRowIndication is self-contained (just a tint color + springs), so
+ * pass the same labelColor the settings rows use and the
  * rows here highlight exactly like the settings rows. The highlight covers
  * the full row — apply this BEFORE the row's horizontal content padding.
  * Info rows pass an empty onClick: highlight plays, nothing happens.
  */
+/**
+ * Press highlight for the card rows: a plain [clickable], whose indication
+ * comes from [androidx.compose.foundation.LocalIndication] — NexioTheme
+ * supplies NexioIndication there, so the rows highlight exactly like the
+ * NexioUI component rows. The highlight covers the full row — apply this
+ * BEFORE the row's horizontal content padding. Info rows pass an empty
+ * onClick: highlight plays, nothing happens.
+ */
 @Composable
-private fun Modifier.miuixPressable(onClick: () -> Unit): Modifier {
-    val color = AppColors.labelColor()
-    val interactionSource = remember { MutableInteractionSource() }
-    return clickable(
-        interactionSource = interactionSource,
-        indication = remember(color) { MiuixIndication(color = color) },
-        onClick = onClick
-    )
+private fun Modifier.pressableRow(onClick: () -> Unit): Modifier {
+    return clickable(onClick = onClick)
 }
 
 @Composable
@@ -425,7 +431,6 @@ private fun VersionInfoSection(onOpenChangelog: () -> Unit) {
 private fun VersionInfoCard(onOpenChangelog: () -> Unit) {
     val labelColor = AppColors.buttonTextColor()
     val valueColor = AppColors.linkColor()
-    val cardColor = AppColors.cardColor()
     val context = LocalContext.current
 
     // Version comes from the installed manifest; the build date is baked
@@ -444,19 +449,19 @@ private fun VersionInfoCard(onOpenChangelog: () -> Unit) {
     }
     val buildDate = remember { com.irregular.xenopowermeter.BuildConfig.BUILD_DATE }
 
-    Card(
+    NexioCard(
         modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = cardColor)
+        colors = NexioCardDefaults.defaultColors(color = AppColors.cardColor()),
     ) {
         // Settings recipe: no card padding — rows span the full card width at
-        // 44dp with the miuix press highlight full-bleed (clipped to the card
+        // 44dp with the press highlight full-bleed (clipped to the card
         // corners), each row insets its own content by 16dp.
         Column {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(44.dp)
-                    .miuixPressable(onClick = {})
+                    .pressableRow(onClick = {})
                     .padding(horizontal = 16.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
@@ -468,7 +473,19 @@ private fun VersionInfoCard(onOpenChangelog: () -> Unit) {
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(44.dp)
-                    .miuixPressable(onClick = {})
+                    .pressableRow(onClick = {})
+                    .padding(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(stringResource(R.string.nexio_ui), fontSize = 15.sp, color = labelColor)
+                Text(stringResource(R.string.nexio_ui_version), fontSize = 15.sp, fontWeight = FontWeight.Medium, color = valueColor)
+            }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(44.dp)
+                    .pressableRow(onClick = {})
                     .padding(horizontal = 16.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
@@ -480,7 +497,7 @@ private fun VersionInfoCard(onOpenChangelog: () -> Unit) {
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(44.dp)
-                    .miuixPressable(onClick = onOpenChangelog)
+                    .pressableRow(onClick = onOpenChangelog)
                     .padding(horizontal = 16.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
@@ -508,11 +525,10 @@ private fun AuthorSection(context: android.content.Context) {
 private fun AuthorCard(context: android.content.Context) {
     val labelColor = AppColors.buttonTextColor()
     val valueColor = AppColors.linkColor()
-    val cardColor = AppColors.cardColor()
 
-    Card(
+    NexioCard(
         modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = cardColor)
+        colors = NexioCardDefaults.defaultColors(color = AppColors.cardColor()),
     ) {
         // Same settings recipe: full-bleed 44dp pressable rows.
         Column {
@@ -520,7 +536,7 @@ private fun AuthorCard(context: android.content.Context) {
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(44.dp)
-                    .miuixPressable(onClick = {})
+                    .pressableRow(onClick = {})
                     .padding(horizontal = 16.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
@@ -532,7 +548,7 @@ private fun AuthorCard(context: android.content.Context) {
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(44.dp)
-                    .miuixPressable(
+                    .pressableRow(
                         onClick = {
                             context.startActivity(
                                 Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/Irregular2333/XenoPowerMeter"))
@@ -566,11 +582,10 @@ private fun SpecialThanksSection(context: android.content.Context) {
 private fun SpecialThanksCard(context: android.content.Context) {
     val labelColor = AppColors.buttonTextColor()
     val valueColor = AppColors.linkColor()
-    val cardColor = AppColors.cardColor()
 
-    Card(
+    NexioCard(
         modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = cardColor)
+        colors = NexioCardDefaults.defaultColors(color = AppColors.cardColor()),
     ) {
         // Same settings recipe: full-bleed 44dp pressable rows.
         Column {
@@ -578,7 +593,7 @@ private fun SpecialThanksCard(context: android.content.Context) {
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(44.dp)
-                    .miuixPressable(
+                    .pressableRow(
                         onClick = {
                             context.startActivity(
                                 Intent(Intent.ACTION_VIEW, Uri.parse("https://www.nintendo.com/zh-hans-hk/games/switch2/bas6a/index.html"))
@@ -592,19 +607,15 @@ private fun SpecialThanksCard(context: android.content.Context) {
                 Text(stringResource(R.string.game), fontSize = 15.sp, color = labelColor)
                 Text(stringResource(R.string.game_xenoblade), fontSize = 15.sp, color = valueColor)
             }
-            // Order: the game first, then miuix (the UI library this whole
-            // look is built on), Glasmio, Power-Pico, NexioSchedule,
-            // Android Liquid Glass, and the JRPG shout-out last.
-            ThanksRow(label = stringResource(R.string.github), name = stringResource(R.string.github_miuix), url = "https://github.com/compose-miuix-ui/miuix", labelColor = labelColor, valueColor = valueColor)
-            ThanksRow(label = stringResource(R.string.github), name = stringResource(R.string.github_glasmio), url = "https://github.com/NEORUAA/Glasmio", labelColor = labelColor, valueColor = valueColor)
+            // Order: game, Nexio UI, Power-Pico, NexioSchedule, then the JRPG thanks.
+            ThanksRow(label = stringResource(R.string.github), name = stringResource(R.string.nexio_ui), url = "https://github.com/HaoZai000/NexioUI", labelColor = labelColor, valueColor = valueColor)
             ThanksRow(label = stringResource(R.string.github), name = stringResource(R.string.github_power_pico), url = "https://github.com/No-Chicken/Power-Pico", labelColor = labelColor, valueColor = valueColor)
             ThanksRow(label = stringResource(R.string.github), name = stringResource(R.string.github_nexio_schedule), url = "https://github.com/HaoZai000/NexioSchedule", labelColor = labelColor, valueColor = valueColor)
-            ThanksRow(label = stringResource(R.string.github), name = stringResource(R.string.github_liquid_glass), url = "https://github.com/Kyant0/AndroidLiquidGlass", labelColor = labelColor, valueColor = valueColor)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(44.dp)
-                    .miuixPressable(onClick = {})
+                    .pressableRow(onClick = {})
                     .padding(horizontal = 16.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
@@ -632,7 +643,7 @@ private fun ThanksRow(
         modifier = Modifier
             .fillMaxWidth()
             .height(44.dp)
-            .miuixPressable(
+            .pressableRow(
                 onClick = {
                     context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
                 }

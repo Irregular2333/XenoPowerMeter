@@ -6,6 +6,7 @@ import android.content.ContextWrapper
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.hardware.usb.UsbManager
+import android.content.pm.ActivityInfo
 import android.os.Build
 import android.os.Bundle
 import android.view.WindowManager
@@ -14,24 +15,36 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.result.ActivityResultRegistry
 import androidx.activity.result.ActivityResultRegistryOwner
-import androidx.appcompat.app.AppCompatActivity
-import androidx.appcompat.app.AppCompatDelegate
+import android.app.LocaleManager
+import android.os.LocaleList
+import androidx.activity.ComponentActivity
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.VerticalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.MutableTransitionState
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.rememberTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.LocalOverscrollFactory
-import com.irregular.xenopowermeter.ui.BouncyOverscrollFactory
-import androidx.compose.foundation.interaction.collectIsPressedAsState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
+import com.haooz.nexioui.overscroll.NexioOverscrollFactory
+import com.haooz.softglass.backdrop.backdrops.layerBackdrop as softglassLayerBackdrop
+import com.haooz.softglass.backdrop.backdrops.rememberCanvasBackdrop
+import com.haooz.softglass.backdrop.backdrops.rememberCombinedBackdrop
+import com.haooz.softglass.backdrop.backdrops.rememberLayerBackdrop as rememberSoftglassLayerBackdrop
+import com.irregular.xenopowermeter.ui.XenoRail
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.FiberManualRecord
@@ -44,93 +57,83 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.BlendMode
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.compositeOver
-import androidx.compose.ui.graphics.Outline
-import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.TileMode
-import androidx.compose.ui.graphics.drawscope.ContentDrawScope
-import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.drawscope.ContentDrawScope
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
+
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
+
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.kyant.backdrop.backdrops.rememberLayerBackdrop
-import com.kyant.backdrop.backdrops.layerBackdrop
-import com.kyant.backdrop.BackdropEffectScope
-import com.kyant.backdrop.drawBackdrop
-import com.kyant.backdrop.highlight.Highlight
-import com.kyant.backdrop.effects.blur
-import com.kyant.backdrop.effects.lens
-import com.kyant.backdrop.effects.vibrancy
-import com.kyant.backdrop.isRenderEffectSupported
-import com.kyant.backdrop.isRuntimeShaderSupported
+import com.haooz.nexioui.iconbutton.IconButton as NexioIconButton
+import com.haooz.nexioui.dropdown.DropdownColors
+import com.haooz.nexioui.material.NexioMaterial
+import com.haooz.softglass.backdrop.GlassBackdrop
+import com.haooz.nexioui.theme.NexioTheme
+import com.haooz.softglass.glass.CustomizeFill
 import com.irregular.xenopowermeter.AppSettings
-import com.irregular.xenopowermeter.ui.BarPressState
+import com.irregular.xenopowermeter.AppSettings.ChartAxisMetric
+import com.irregular.xenopowermeter.AppSettings.ChartScaleMode
 import com.irregular.xenopowermeter.ui.BottomBarInset
 import com.irregular.xenopowermeter.ui.BottomBarHeight
 import com.irregular.xenopowermeter.ui.BottomBarLift
-import com.irregular.xenopowermeter.ui.GlassRimHighlight
-import com.irregular.xenopowermeter.ui.RecordingRimHighlight
+import com.irregular.xenopowermeter.ui.isTabletDevice
 import com.irregular.xenopowermeter.ui.isTabletLandscape
-import com.irregular.xenopowermeter.ui.RailOnStart
 import com.irregular.xenopowermeter.ui.RailPageEnd
 import com.irregular.xenopowermeter.ui.RailPageStart
-import com.irregular.xenopowermeter.ui.RailActionCount
+import com.irregular.xenopowermeter.ui.RailDock
+import com.irregular.xenopowermeter.ui.RailDockLegMs
+import com.irregular.xenopowermeter.ui.RailDockSlide
+import com.irregular.xenopowermeter.ui.RailPageGutter
 import com.irregular.xenopowermeter.ui.RailActionGap
-import com.irregular.xenopowermeter.ui.RailActionStack
-import com.irregular.xenopowermeter.ui.RailInset
+import com.irregular.xenopowermeter.ui.BottomBarItem
+import com.irregular.xenopowermeter.ui.ChartTuneShadowRoom
+import com.irregular.xenopowermeter.ui.XenoBottomBar
 import com.irregular.xenopowermeter.ui.RailLength
-import com.irregular.xenopowermeter.ui.RailLift
-import com.irregular.xenopowermeter.ui.RailPageStart
 import com.irregular.xenopowermeter.ui.RailThickness
 import com.irregular.xenopowermeter.ui.RailTopInset
-import com.irregular.xenopowermeter.ui.main.ChartTuneMenu
-import com.irregular.xenopowermeter.ui.main.ChartTuneSecondary
+import com.haooz.nexioui.dropdown.DropdownSubmenuRow
+import com.haooz.nexioui.dropdown.MorphDropdownMenu
+import com.haooz.nexioui.dropdown.MorphDropdownMenuItem
+import com.haooz.nexioui.button.ButtonDefaults
+import com.haooz.nexioui.button.FlatTextButton
+import com.haooz.nexioui.dropdown.MorphDropdownShadowPadding
+import com.haooz.nexioui.overlaydialog.LocalOverlayDialogBackdrop
+import com.haooz.nexioui.overlaydialog.LocalOverlayDialogBackdropFallbackColor
+import com.haooz.nexioui.overlaydialog.OverlayDialog
 import com.irregular.xenopowermeter.ui.main.MainScreen
-import com.irregular.xenopowermeter.ui.main.rememberChartTuneState
-import top.yukonga.miuix.kmp.glass.GlassPopupAnchor
-import top.yukonga.miuix.kmp.glass.glassPopupAnchor
-import top.yukonga.miuix.kmp.glass.rememberGlassPopupAnchor
-import top.yukonga.miuix.kmp.blur.layerBackdrop as miuixLayerBackdrop
-import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop as rememberMiuixLayerBackdrop
 import com.irregular.xenopowermeter.ui.about.AboutScreen
 import com.irregular.xenopowermeter.ui.about.ChangelogScreen
 import com.irregular.xenopowermeter.ui.navigation.bottomNavItems
 import com.irregular.xenopowermeter.ui.settings.SettingsScreen
 import com.irregular.xenopowermeter.ui.theme.AppColors
+import com.irregular.xenopowermeter.ui.theme.AppNexioScaffold
+import com.irregular.xenopowermeter.ui.theme.AppNexioTheme
 import com.irregular.xenopowermeter.ui.theme.XenoPowerMeterTheme
 import com.irregular.xenopowermeter.viewmodel.WaveformViewModel
-import kotlin.math.abs
-import kotlin.math.floor
-import kotlin.math.roundToInt
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
@@ -143,7 +146,7 @@ import kotlinx.coroutines.launch
  */
 private class LocalizedActivityContext(
     context: Context,
-    private val activity: AppCompatActivity
+    private val activity: ComponentActivity
 ) : ContextWrapper(context), ActivityResultRegistryOwner {
     override val activityResultRegistry: ActivityResultRegistry
         get() = activity.activityResultRegistry
@@ -157,7 +160,7 @@ private class LocalizedActivityContext(
     }
 }
 
-class MainActivity : AppCompatActivity() {
+class MainActivity : ComponentActivity() {
     private val requestPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { _ -> }
@@ -168,6 +171,11 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
         super.onCreate(savedInstanceState)
+        // The landscape layout is tablet-only by design: phones never enter it,
+        // so stop them from rotating at all (tablet-class devices stay free).
+        if (!isTabletDevice(this)) {
+            requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+        }
         AppSettings.init(this)
         applyLocale()
         enableEdgeToEdge()
@@ -185,13 +193,20 @@ class MainActivity : AppCompatActivity() {
                 CompositionLocalProvider(
                     LocalContext provides LocalizedActivityContext(localizedContext, this),
                     // The navigationevent compose local resolves via a View-tree
-                    // tag that only ComponentActivity.setContentView sets, and
-                    // AppCompatActivity's delegate path skips that — so provide
-                    // the owner explicitly or miuix popups crash on first render.
+                    // tag that ComponentActivity.setContentView sets; provide
+                    // the owner explicitly anyway so popup windows can never
+                    // miss it regardless of host-activity quirks.
                     androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
                         provides this
                 ) {
-                    XenoPowerApp(usbAttachEvents)
+                    // NexioUI scope: theme (AppColors-mapped scheme) + bare
+                    // scaffold hosting the library's popup layer. Phase 1 of
+                    // the NexioUI migration — behavior-neutral for now.
+                    AppNexioTheme {
+                        AppNexioScaffold {
+                            XenoPowerApp(usbAttachEvents)
+                        }
+                    }
                 }
             }
         }
@@ -205,13 +220,18 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun applyLocale() {
+        // Per-app locales via the platform API (minSdk 33 — the framework
+        // LocaleManager IS the same mechanism AppCompatDelegate delegates to
+        // on this API level). System-persisted, applies to system dialogs and
+        // permission prompts too; the Compose hot-switch path runs through
+        // AppSettings.localizedContext and is unaffected.
         val localeList = when (AppSettings.language) {
-            AppSettings.Language.SYSTEM -> androidx.core.os.LocaleListCompat.getEmptyLocaleList()
-            AppSettings.Language.CHINESE -> androidx.core.os.LocaleListCompat.create(java.util.Locale("zh"))
-            AppSettings.Language.ENGLISH -> androidx.core.os.LocaleListCompat.create(java.util.Locale("en"))
-            AppSettings.Language.JAPANESE -> androidx.core.os.LocaleListCompat.create(java.util.Locale("ja"))
+            AppSettings.Language.SYSTEM -> LocaleList.getEmptyLocaleList()
+            AppSettings.Language.CHINESE -> LocaleList(java.util.Locale("zh"))
+            AppSettings.Language.ENGLISH -> LocaleList(java.util.Locale("en"))
+            AppSettings.Language.JAPANESE -> LocaleList(java.util.Locale("ja"))
         }
-        AppCompatDelegate.setApplicationLocales(localeList)
+        getSystemService(LocaleManager::class.java).applicationLocales = localeList
     }
 
     private fun requestNotificationPermission() {
@@ -271,7 +291,7 @@ fun XenoPowerApp(usbAttachEvents: MutableStateFlow<Boolean>) {
     }
 
     SideEffect {
-        val window = (view.context as? AppCompatActivity)?.window
+        val window = (view.context as? ComponentActivity)?.window
         if (isRecording) {
             window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         } else {
@@ -280,12 +300,9 @@ fun XenoPowerApp(usbAttachEvents: MutableStateFlow<Boolean>) {
     }
 
     val backgroundColor = MaterialTheme.colorScheme.background
-    // rememberLayerBackdrop keys its LayerBackdrop on the onDraw lambda, so an
-    // inline lambda returns a brand-new backdrop on every recomposition. A new
-    // backdrop starts with null layout coordinates and only receives them on the
-    // next placement pass — which a pure recomposition never triggers — so the
-    // bar silently loses its blur until something re-lays-out the tree. Hoisting
-    // the lambda keeps the backdrop, and the layer it records into, stable.
+    // rememberLayerBackdrop keys its onDraw lambda, so an inline lambda would
+    // rebuild the backdrop on every recomposition. Hoisting it keeps the layer
+    // (and its recorded layout coordinates) stable across recompositions.
     val backgroundColorState = rememberUpdatedState(backgroundColor)
     val backdropOnDraw: ContentDrawScope.() -> Unit = remember {
         {
@@ -293,23 +310,44 @@ fun XenoPowerApp(usbAttachEvents: MutableStateFlow<Boolean>) {
             drawContent()
         }
     }
-    val backdrop = rememberLayerBackdrop(onDraw = backdropOnDraw)
-    // Second recording layer for the miuix glass popups (the chart-tune
-    // panel). Same hoisted onDraw as the kyant layer above — the two libs
-    // can't share one backdrop type, so they record the same content into
-    // two independent layers. The layer is filled by the full-screen
-    // wrapper Box below (pages plus the bottom chrome — bar, rail, discs),
-    // so the panel's glass samples whatever actually sits beneath it.
-    // Full-screen nodes are the proven recording shape here: recording
-    // small offset nodes from their own modifiers misplaces content inside
-    // the layer.
-    val glassPopupBackdrop = rememberMiuixLayerBackdrop(onDraw = backdropOnDraw)
-    // Third recording layer for the chart-tune submenu. The primary menu
-    // samples the layer above (pages only); its own submenu must sample the
-    // pages PLUS the open primary menu, so the pages record here a second
-    // time and the primary menu's host adds itself to the same layer. Same
-    // hoisted onDraw as the other two — three lib layers, one background.
-    val chartMenuBackdrop = rememberMiuixLayerBackdrop(onDraw = backdropOnDraw)
+    // The single glass sampling layer: NexioUI's BottomBar, the landscape rail
+    // and the action discs all read this softglass snapshot, so every piece of
+    // glass refracts the same page content through the same material.
+    val barGlassBackdrop = rememberSoftglassLayerBackdrop(onDraw = backdropOnDraw)
+
+    // The landscape rail's own sampling source. During a dock switch the rail
+    // column travels through the window edge — partially OUTSIDE the pager's
+    // recorded bounds — and SoftGlass mixes the out-of-source transparent
+    // pixels into the glass tint as flat grey blocks. Same defect the
+    // OverlayDialog used to show when a panel slid partly off-screen, same
+    // recipe as its fix below: underlay the page colour across the whole
+    // sampling clip first, then sample the real content on top. Inside the
+    // pager's bounds the layer is opaque, so the underlay changes nothing;
+    // outside them it supplies the missing colour instead of transparency.
+    val railUnderlayOnDraw: DrawScope.() -> Unit = remember {
+        {
+            drawContext.canvas.nativeCanvas.drawColor(
+                backgroundColorState.value.toArgb(),
+                android.graphics.BlendMode.SRC,
+            )
+        }
+    }
+    val railGlassBackdrop = rememberCombinedBackdrop(
+        rememberCanvasBackdrop(railUnderlayOnDraw),
+        barGlassBackdrop
+    )
+
+    // Flat glass sampling layer for floating panels that sit over the chart.
+    // The chart card is near-black; NexioUI's light glass sampled straight off
+    // it renders as a muddy grey slab (white 55% over black), which is what the
+    // chart-tune menu used to look like. Panels are chrome, not content — there
+    // is nothing worth showing through them — so they sample the page colour
+    // alone and come out the same pale glass as the bar and the settings
+    // dropdowns.
+    val flatOnDraw: ContentDrawScope.() -> Unit = remember {
+        { drawRect(backgroundColorState.value) }
+    }
+    val chromeGlassBackdrop = rememberSoftglassLayerBackdrop(onDraw = flatOnDraw)
 
     val bottomBarHeight = BottomBarHeight
     // Landscape turns the pill on its side and hangs it off the start edge;
@@ -318,13 +356,64 @@ fun XenoPowerApp(usbAttachEvents: MutableStateFlow<Boolean>) {
     // Tablet-class devices only — a rotated phone keeps the bottom bar.
     val isLandscape = isTabletLandscape()
 
-    // Chart-tune menu pair. The anchor hangs on whichever disc opened it —
-    // the portrait/phone-landscape floating disc or the tablet rail's top
-    // circle — and reports the disc's bounds and hide state to the primary
-    // glass panel; the pair's shared row/section state lives in ChartTuneState.
+    // The rail dock switch: when the setting flips, the rail first slides out
+    // through its occupied edge (the content holds its slot), then — in ONE
+    // synchronized motion — the rail enters through the other edge while the
+    // pages glide (RIGIDLY — the pager translates, its layout never changes)
+    // to make room for it. In portrait the dock state is reset to its neutral
+    // values — the pages fall back to the static insets.
+    LaunchedEffect(isLandscape, AppSettings.railOnRight) {
+        if (!isLandscape) {
+            RailDock.dockedRight = false
+            RailDock.progress.snapTo(1f)
+            RailDock.shift.snapTo(1f)
+            return@LaunchedEffect
+        }
+        val target = AppSettings.railOnRight
+        if (target == RailDock.dockedRight) {
+            if (RailDock.progress.value != 1f) {
+                RailDock.progress.snapTo(1f)
+                RailDock.shift.snapTo(if (target) 0f else 1f)
+            }
+            return@LaunchedEffect
+        }
+        // Leg 1 — exit through the occupied edge; the content holds its slot.
+        RailDock.progress.animateTo(
+            0f,
+            tween(RailDockLegMs, easing = FastOutLinearInEasing)
+        )
+        // Flip the side while the rail is fully off-screen: the alignment and
+        // padding swap below is then an invisible jump.
+        RailDock.dockedRight = target
+        // Leg 2 — the rail enters through the new edge while the content
+        // glides rigidly to its new slot in lockstep (identical tween, run
+        // concurrently): the rail's appearance and the content's translation
+        // are ONE synchronized motion, and the 8dp gutter between them holds
+        // steady through the whole flight.
+        launch {
+            RailDock.progress.animateTo(
+                1f,
+                tween(RailDockLegMs, easing = LinearOutSlowInEasing)
+            )
+        }
+        RailDock.shift.animateTo(
+            if (target) 0f else 1f,
+            tween(RailDockLegMs, easing = LinearOutSlowInEasing)
+        )
+    }
+
+    // Chart-tune menu. It grows out of an invisible seed that hangs on
+    // whichever disc opened it — the portrait/phone-landscape floating disc
+    // or the tablet rail's top circle; the seed composes the NexioUI panel.
     var showChartTune by remember { mutableStateOf(false) }
-    val chartTuneAnchor = rememberGlassPopupAnchor()
-    val chartTuneState = rememberChartTuneState()
+    // Where the tune disc currently is, in root coordinates. The menu is hosted
+    // by a full-screen box and translated onto this rect (see ChartTuneMenu):
+    // the disc itself cannot host it, because a 60dp node would neither lay the
+    // 200dp card out nor receive taps on it.
+    var tuneAnchor by remember { mutableStateOf(Rect.Zero) }
+    // The menu host box's root origin — it translates the menu's ball onto the
+    // disc slot (see the host below).
+    var tuneHostOrigin by remember { mutableStateOf(Offset.Zero) }
 
     // Phone-class landscape keeps the portrait layout — bar along the bottom —
     // which is where its chart-tune disc parks: above the capsule, not beside
@@ -333,7 +422,41 @@ fun XenoPowerApp(usbAttachEvents: MutableStateFlow<Boolean>) {
     val isPhoneLandscape =
         !isLandscape && configuration.screenWidthDp > configuration.screenHeightDp
 
-    Box(Modifier.fillMaxSize()) {
+    // 手机弹窗下移时，面板的一部分会超出 Pager 的录制范围。先补页面底色，
+    // 再采样真实内容，避免 SoftGlass 将源外透明像素当作黑色参与玻璃调色。
+    // 底色在效果输入侧合成，保留页面内容的折射；平板侧栏沿用原采样源。
+    val dialogGlassBackdrop = if (isLandscape) {
+        barGlassBackdrop
+    } else {
+        val dialogBackgroundOnDraw: DrawScope.() -> Unit = remember {
+            {
+                // 填满录制画布的实际 clip，不再只画 DrawScope.size 的面板矩形。
+                // 外扩或位移后的可绘制区域也一起补底，随后仍叠加 Pager 的真实内容。
+                drawContext.canvas.nativeCanvas.drawColor(
+                    backgroundColorState.value.toArgb(),
+                    android.graphics.BlendMode.SRC,
+                )
+            }
+        }
+        val dialogBackground = rememberCanvasBackdrop(dialogBackgroundOnDraw)
+        rememberCombinedBackdrop(dialogBackground, barGlassBackdrop)
+    }
+    CompositionLocalProvider(
+        LocalOverlayDialogBackdrop provides
+            if (NexioMaterial.glassEffectsEnabled()) dialogGlassBackdrop else null,
+        // HWUI 可能在录制之后裁掉离屏输入；最终 shader 的每个缺失样本也要补底。
+        LocalOverlayDialogBackdropFallbackColor provides
+            if (!isLandscape) backgroundColor else Color.Unspecified,
+    ) {
+        Box(Modifier.fillMaxSize()) {
+        // Backing node for [chromeGlassBackdrop]: full-screen, draws nothing of
+        // its own (the layer's onDraw paints the page colour), and sits behind
+        // the pager so it is never visible.
+        Box(
+            Modifier
+                .fillMaxSize()
+                .softglassLayerBackdrop(chromeGlassBackdrop)
+        )
         // Pages run edge-to-edge; the bar floats above them, and the
         // scrollable pages dissolve their edges into it with blur bands.
         // One page factory for both orientations so the two pagers can't
@@ -349,10 +472,13 @@ fun XenoPowerApp(usbAttachEvents: MutableStateFlow<Boolean>) {
                             .fillMaxSize()
                             .then(
                                 if (isLandscape) {
-                                    // RailPageStart already folds in the rail's
-                                    // own inset, and it is the same value the
-                                    // other two pages use — so all three
-                                    // content columns start on one line.
+                                    // The pages' layout is the FIXED docked-right
+                                    // slot (RailPageStart = gutter, RailPageEnd =
+                                    // gutter+rail+gutter); when the rail docks on
+                                    // the start edge the pager translates rigidly
+                                    // by RailDockSlide instead of the insets ever
+                                    // animating — a dock switch never re-lays-out
+                                    // the pages, so cards glide without stretching.
                                     Modifier.padding(
                                         start = RailPageStart,
                                         end = RailPageEnd
@@ -372,7 +498,7 @@ fun XenoPowerApp(usbAttachEvents: MutableStateFlow<Boolean>) {
         }
 
         // The pager follows the bar: portrait flips pages sideways along the
-        // bottom pill, landscape flips them vertically alongside the rail —
+        // bottom pill, landscape flips them vertically alongside the panel —
         // the swipe axis matches the direction the navigation sits in.
         // No rubber band here: the rubber-band bounce belongs to the scrolling
         // lists, a paging swipe reads better stopping dead at the neighbour
@@ -382,15 +508,31 @@ fun XenoPowerApp(usbAttachEvents: MutableStateFlow<Boolean>) {
         // again at the page level, where the lists actually live.
         val pagerModifier = Modifier
             .fillMaxSize()
-            .layerBackdrop(backdrop)
-            .miuixLayerBackdrop(chartMenuBackdrop)
+            .softglassLayerBackdrop(barGlassBackdrop)
+            .then(
+                // The dock switch's rigid content glide. AFTER the glass
+                // backdrop recorder — the recorder node itself must never be
+                // transformed: the rail's discs map their screen position into
+                // the recorder's coordinate space to sample, and a translated
+                // recorder pushed that mapping off-screen (the discs' glass
+                // sampled out of bounds and rendered as half-cut shapes). With
+                // the translation INSIDE the recorder the sampled layer carries
+                // the same glide and the refraction stays aligned.
+                if (isLandscape) {
+                    Modifier.graphicsLayer {
+                        translationX = (RailDockSlide * RailDock.shift.value).toPx()
+                    }
+                } else {
+                    Modifier
+                }
+            )
         val pagerNoBounce = LocalOverscrollFactory provides null
-        val pageListBounce = LocalOverscrollFactory provides BouncyOverscrollFactory
-        // The chart-tune panel's sample scene: everything the panel can sit
-        // over — pages, bar, rail, discs — records into glassPopupBackdrop
-        // from this one full-screen node. The popups themselves live outside
-        // it, so the layer never contains its own consumers.
-        Box(Modifier.fillMaxSize().miuixLayerBackdrop(glassPopupBackdrop)) {
+        val pageListBounce = LocalOverscrollFactory provides NexioOverscrollFactory
+        // Container box: the pager and the nav chrome are siblings so the
+        // chrome stays clickable above the pages.
+        Box(
+            Modifier.fillMaxSize()
+        ) {
             if (isLandscape) {
                 CompositionLocalProvider(pagerNoBounce) {
                     VerticalPager(
@@ -421,6 +563,28 @@ fun XenoPowerApp(usbAttachEvents: MutableStateFlow<Boolean>) {
                 }
             }
 
+            // Click-away sheet for the chart-tune morph menu. NexioUI's morph
+            // menu is an in-layout transform, not a window overlay, so it brings
+            // no scrim of its own: this transparent layer eats taps meant for
+            // the pages and closes the menu. The chrome is composed after it, so
+            // the bar and the action discs stay on top and remain clickable.
+            //
+            // Back: NexioUI's menu registers its own predictive-back hook, but
+            // that needs a navigation owner this host does not provide, so the
+            // system back would simply fall through and leave the card up.
+            BackHandler(enabled = showChartTune) { showChartTune = false }
+
+            if (showChartTune) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null
+                        ) { showChartTune = false }
+                )
+            }
+
             val currentPage = pagerState.currentPage
 
             // Recomposition-driven, not disposal-driven: the onDispose of a
@@ -437,9 +601,25 @@ fun XenoPowerApp(usbAttachEvents: MutableStateFlow<Boolean>) {
             LaunchedEffect(currentPage) {
                 if (currentPage != 0) {
                     showChartTune = false
-                    chartTuneState.section = 0
                 }
             }
+
+            // No entrance choreography on a cold start: when the quick-settings
+            // switch is already on, the bar is born in its shifted slot and the
+            // disc is born visible — animateDpAsState and rememberTransition
+            // both start at their target, so nothing slides or fades on launch
+            // (user request). The slide and fade still run for runtime changes:
+            // toggling the switch, or swiping away from the home page.
+            val tuneChromeVisible = remember {
+                MutableTransitionState(AppSettings.chartTuneButtonEnabled)
+            }
+            tuneChromeVisible.targetState =
+                currentPage == 0 && AppSettings.chartTuneButtonEnabled
+            val discScale by rememberTransition(tuneChromeVisible, label = "tuneChrome")
+                .animateFloat(
+                    transitionSpec = { tween(durationMillis = DiscFadeMillis) },
+                    label = "discScale"
+                ) { if (it) 1f else 0.6f }
 
             // The portrait bar shares its bottom row with the chart-tune disc on
             // the home page: the disc sits one action gap off the capsule's end,
@@ -453,636 +633,298 @@ fun XenoPowerApp(usbAttachEvents: MutableStateFlow<Boolean>) {
                 label = "barRowOffset"
             )
 
-            // Pages run all the way to the screen edge; the bar floats on top and
-            // samples them through its own backdrop.
-
-            // Glass, for real this time: the tint goes *over* a blurred snapshot
-            // instead of hiding it. RenderEffect needs API 31, so older devices keep
-            // a nearly opaque surface — there is no blur there for a translucent
-            // fill to reveal, and half-transparent would just show sharp content.
-            val blurSupported = isRenderEffectSupported()
-            val refractSupported = isRuntimeShaderSupported()
-            val isDarkBar = MaterialTheme.colorScheme.background.luminance() < 0.5f
-            val barSurfaceColor = AppColors.barColor()
-                .copy(alpha = if (blurSupported) 0.58f else 0.93f)
-            // The portrait bar already tells the actions apart by fill: connect is
-            // the deeper teal, clear and record sit on the bar colour. The rail
-            // borrows the same pair so the two orientations agree.
-            val connectSurfaceColor = AppColors.connectButtonColor()
-                .copy(alpha = if (blurSupported) 0.58f else 0.93f)
-            // Disabled actions go grey in portrait — Material's filled button
-            // paints onSurface at 12% over the surface, and its label at 38%.
-            // The rail copies both values instead of keeping the teal and just
-            // fading the icon, which read as "still active, just dim".
-            val disabledSurfaceColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f)
+            // Tints for the action discs. The glass itself — blur, refraction,
+            // directional light — is NexioUI's material (the same one the
+            // bottom bar and the tablet panel wear); only the fill colour
+            // differs per action, and it differs exactly the way the portrait
+            // buttons do: connect wears the deeper teal, clear and record sit
+            // on the bar colour, and a disabled action drops to the Material
+            // grey instead of fading the teal (which read as "still active,
+            // just dim"). Colours stay opaque — the library applies the glass
+            // alpha itself.
+            val barTint = AppColors.barColor()
+            val connectTint = AppColors.connectButtonColor()
+            val disabledTintSurface = MaterialTheme.colorScheme.onSurface
+                .copy(alpha = 0.12f)
                 .compositeOver(MaterialTheme.colorScheme.surface)
-                .copy(alpha = if (blurSupported) 0.58f else 0.93f)
             val disabledContentTint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
             val unselectedIconTint = AppColors.buttonTextColor()
 
-            // Full pill: the radius is half the height, so the caps stay round at
-            // any bar height instead of flattening into a rounded rectangle.
-            // The very same capsule serves both orientations: lying flat it spans
-            // the bottom of the screen, standing up it becomes the rail beside the
-            // content. The three action circles are separate pieces of glass above
-            // it — which is what lets a tab press scale the capsule, highlight and
-            // labels included, without dragging the buttons along (and vice versa).
-            val capsuleShape: Shape = remember(bottomBarHeight) {
-                RoundedCornerShape(bottomBarHeight / 2)
-            }
-            // Height of the circle stack riding above the capsule (0 in portrait).
-            // One slot less whenever the chart-tune circle isn't shown — the
-            // quick-toggle is off, OR the quick-toggle is on but the user is
-            // not on the home page. Collapsing here too keeps the visible
-            // assembly (3 circles + capsule) centred on every page, on the
-            // same 250ms beat as the circle's fade.
-            val railCollapse by animateDpAsState(
-                targetValue = if (currentPage == 0 && AppSettings.chartTuneButtonEnabled) 0.dp else RailThickness + RailActionGap,
-                animationSpec = tween(durationMillis = 250),
-                label = "railCollapse"
-            )
-            val actionStack = if (isLandscape) RailActionStack - railCollapse else 0.dp
-            // Live px mirror of [actionStack]. The stack height animates with the
-            // quick-button collapse, so nothing may freeze a snapshot of it: the
-            // tab gesture and the halo read this state per gesture / per draw.
-            // A value captured once went stale after a page switch and left the
-            // rail ignoring taps (guard and tab mapping both off by one slot).
-            val actionStackPxState = remember { mutableFloatStateOf(0f) }
-            actionStackPxState.floatValue = with(LocalDensity.current) { actionStack.toPx() }
-            // Light blur on purpose. Thickness comes from the lens below:
-            // bending what is behind the rim is what reads as a slab of glass,
-            // while a heavy blur only reads as frosted plastic and swallows the
-            // page underneath. Mirror keeps the rim from sampling a clamped row.
-            val glassEffects: BackdropEffectScope.() -> Unit =
-                remember(blurSupported, refractSupported, isLandscape) {
-                    {
-                        if (blurSupported) {
-                            vibrancy()
-                            blur(8f.dp.toPx(), TileMode.Mirror)
-                            // Mirror inflates padding to the radius, but that ring
-                            // records nothing except off-screen pixels — the lens
-                            // folds its samples back into the node on its own, so
-                            // the ring buys nothing.
-                            padding = 0f
-                            // The library's own liquid-glass lens, the same one the
-                            // AndroidLiquidGlass catalog uses for its bottom tabs
-                            // (24dp refraction height, 24dp amount). It only knows
-                            // a rounded-rect outline; the fused rail outline is not
-                            // one, so the landscape rail keeps plain blur +
-                            // vibrancy.
-                            if (refractSupported && !isLandscape) {
-                                lens(24f.dp.toPx(), 24f.dp.toPx())
-                            }
-                        }
-                    }
-                }
-
             val barScope = rememberCoroutineScope()
-            val pressState = remember(barScope) { BarPressState(barScope) }
-            // Deep surfaces take a stronger halo; on a pale one the same alpha
-            // clips to outright white instead of reading as light.
-            val haloPeak = if (isDarkBar) 0.12f else 0.04f
 
-            // Remembered as a whole so a recomposition that changes nothing visual
-            // doesn't rebuild the element (and re-apply the effects) every time.
-            // The press values are read inside draw, so a press only invalidates
-            // the draw phase — not this modifier, and not the composition.
-            val glassSurface =
-                remember(backdrop, barSurfaceColor, glassEffects, haloPeak, capsuleShape) {
-                    Modifier
-                        .drawBackdrop(
-                            backdrop = backdrop,
-                            shape = { capsuleShape },
-                            effects = glassEffects,
-                            // Both are non-null defaults in the library, so opting
-                            // out has to be explicit — but only the shadow stays
-                            // off; the rim is back in a softened form.
-                            highlight = GlassRimHighlight,
-                            shadow = null,
-                            innerShadow = null,
-                            onDrawSurface = { drawRect(barSurfaceColor) },
-                            onDrawFront = {
-                                val progress = pressState.progress.value
-                                if (progress > 0.001f) {
-                                    // The capsule brightens a touch...
-                                    drawRect(
-                                        Color.White.copy(alpha = 0.03f * progress),
-                                        blendMode = BlendMode.Plus
-                                    )
-                                    // ...and a soft disc sits under the finger. Solid
-                                    // out to half its radius, then a long falloff, so
-                                    // it reads as light pooling in the glass rather
-                                    // than a dot painted on top.
-                                    val center = pressState.finger.value -
-                                        Offset(0f, actionStackPxState.floatValue)
-                                    val radius = size.minDimension * 1.5f
-                                    drawCircle(
-                                        brush = Brush.radialGradient(
-                                            0f to Color.White.copy(alpha = haloPeak * progress),
-                                            0.5f to Color.White.copy(alpha = haloPeak * progress),
-                                            1f to Color.Transparent,
-                                            center = center,
-                                            radius = radius
-                                        ),
-                                        radius = radius,
-                                        center = center,
-                                        blendMode = BlendMode.Plus
-                                    )
-                                }
-                            }
-                        )
-                }
-
-            // The action circles are their own discs of the same material. Same
-            // effects, same rim, same glass — only the tint differs, and it
-            // differs exactly the way the portrait buttons do: the connect action
-            // wears the deeper teal (connectButtonColor), clear and record sit on
-            // the bar tint. Reading the fills from the same palette is what keeps
-            // the two orientations looking like one app rather than two.
-            fun circleGlass(
-                tint: Color,
-                highlight: () -> Highlight? = GlassRimHighlight
-            ): Modifier = Modifier.drawBackdrop(
-                backdrop = backdrop,
-                shape = { CircleShape },
-                effects = glassEffects,
-                highlight = highlight,
-                shadow = null,
-                innerShadow = null,
-                onDrawSurface = { drawRect(tint) }
-            )
-
-            val circleSurface = remember(backdrop, barSurfaceColor, glassEffects) {
-                circleGlass(barSurfaceColor)
-            }
-            val connectCircleSurface = remember(backdrop, connectSurfaceColor, glassEffects) {
-                circleGlass(connectSurfaceColor)
-            }
-            val disabledCircleSurface = remember(backdrop, disabledSurfaceColor, glassEffects) {
-                circleGlass(disabledSurfaceColor)
-            }
-
-            // Geometry: one capsule holding labelled tabs. Its thickness comes from
-            // BottomBarHeight, so the bar, its rim and the pages' reserved space
-            // can't drift apart; the highlight is then inset from every edge —
-            // 3dp along the tab axis, 6dp across — which keeps it a capsule
-            // floating inside the glass rather than a band filling it. The padding
-            // along that axis is shared between the tabs.
-            //
-            // In landscape the very same capsule stands on its end: length and
-            // thickness swap, tabs stack down it, and the highlight slides along y.
-            val barLength = RailLength
-            val barThickness = bottomBarHeight
-            // The rail node also has to hold the circle stack, but the capsule
-            // keeps its own length — tab geometry never mixes with the circles.
-            val nodeLength = barLength + actionStack
-            val barPadding = 4.dp
-            val selectorInset = 3.dp
-            val selectorCross = bottomBarHeight - 12.dp
-            val tabCount = bottomNavItems.size
-            val tabSpan = (barLength - barPadding * 2) / tabCount
-            val tabSpanPx = with(LocalDensity.current) { tabSpan.toPx() }
-            val selectorSpan = tabSpan - selectorInset * 2
-            // Slightly darker than the glass in light mode, slightly brighter in
-            // dark mode: the same relationship the reference uses (black 6% over a
-            // pale bar, white 10% over a deep one).
-            val selectorColor =
-                if (isDarkBar) Color.White.copy(alpha = 0.1f) else Color.Black.copy(alpha = 0.06f)
-
-            // Position of the highlight in tab units: 0 is the first tab fully
-            // selected, 1.5 is exactly between the second and the third. A float,
-            // not an index, so a pager swipe tracks continuously and a drag follows
-            // the finger instead of snapping to whole tabs.
-            val indicator = remember { Animatable(pagerState.currentPage.toFloat()) }
-            val activeIndex by remember {
-                derivedStateOf { indicator.value.roundToInt().coerceIn(0, tabCount - 1) }
-            }
-            // How many gestures currently own the indicator. While it is above
-            // zero the pager must not push its own progress in: a drag sets the
-            // position, and the release animation is deliberately not the pager's.
-            var barHolds by remember { mutableIntStateOf(0) }
-            val haptic = LocalHapticFeedback.current
-
-            LaunchedEffect(pagerState) {
-                snapshotFlow { pagerState.currentPage + pagerState.currentPageOffsetFraction }
-                    .collect { if (barHolds == 0) indicator.snapTo(it) }
-            }
-
-            // Capsule and page travel together, and the bar only lets go of the
-            // indicator once both have landed — otherwise the pager's progress
-            // would snap the highlight backwards mid-flight.
+            // Tab switching for both navigation surfaces: a crisp no-bounce
+            // spring — a full screen-width travel settles in ~250ms without
+            // overshoot.
             val goToTab: (Int) -> Unit = { target ->
-                barHolds += 1
                 barScope.launch {
-                    try {
-                        coroutineScope {
-                            launch {
-                                indicator.animateTo(
-                                    target.toFloat(),
-                                    spring(0.8f, 350f, 0.001f)
-                                )
-                            }
-                            launch {
-                                // Crisper than the default soft spring: a full
-                                // screen-width travel settles in ~250ms without
-                                // overshoot.
-                                if (pagerState.currentPage != target ||
-                                    pagerState.currentPageOffsetFraction != 0f
-                                ) {
-                                    pagerState.animateScrollToPage(
-                                        target,
-                                        animationSpec = spring(
-                                            dampingRatio = Spring.DampingRatioNoBouncy,
-                                            stiffness = Spring.StiffnessMedium
-                                        )
-                                    )
-                                }
-                            }
-                        }
-                    } finally {
-                        barHolds -= 1
+                    if (pagerState.currentPage != target ||
+                        pagerState.currentPageOffsetFraction != 0f
+                    ) {
+                        pagerState.animateScrollToPage(
+                            target,
+                            animationSpec = spring(
+                                dampingRatio = Spring.DampingRatioNoBouncy,
+                                stiffness = Spring.StiffnessMedium
+                            )
+                        )
                     }
                 }
             }
 
-            Box(
-                modifier = Modifier
-                    .then(
-                        if (isLandscape) {
-                            Modifier
-                                // RailLift follows the rail: the air gap sits
-                                // between the glass and whichever window edge
-                                // the rail docks to, not always the start.
-                                .padding(
-                                    start = if (RailOnStart) RailLift else 0.dp,
-                                    end = if (RailOnStart) 0.dp else RailLift
-                                )
-                                .windowInsetsPadding(RailInset)
-                                // Reserve the status bar before centring: the
-                                // column then has equal air above and below inside
-                                // the canvas the eye actually sees, instead of
-                                // being centred on a window whose top 33dp are
-                                // chrome (which read as 16dp too high).
-                                .windowInsetsPadding(RailTopInset)
-                        } else {
-                            Modifier
-                                .padding(bottom = BottomBarLift)
-                                .windowInsetsPadding(BottomBarInset)
-                                // Half the chart-tune disc's footprint on the home
-                                // page (its disc fills the right half of the shared
-                                // row), true centre everywhere else — animated in
-                                // barRowOffset above. A rotated phone keeps its disc
-                                // above the bar, so no shift at all there.
-                                .offset(x = if (isPhoneLandscape) 0.dp else barRowOffset)
-                        }
-                    )
-                    .then(
-                        if (isLandscape) Modifier.width(barThickness).height(nodeLength)
-                        else Modifier.width(barLength).height(barThickness)
-                    )
-                    // Rail position setting: the slab docks to the window's
-                    // start edge by default, or the end edge when mirrored.
-                    .align(
-                        when {
-                            !isLandscape -> Alignment.BottomCenter
-                            RailOnStart -> Alignment.CenterStart
-                            else -> Alignment.CenterEnd
-                        }
-                    )
-                    // Portrait: the node IS the capsule, so the whole thing —
-                    // glass, highlight, labels — scales into the press and the
-                    // 0.5-damping spring overshoots back out. Landscape keeps
-                    // only the gesture here: its glass lives in the capsule and
-                    // circle nodes below, each scaling on its own.
-                    .then(
-                        if (isLandscape) {
-                            Modifier
-                        } else {
-                            Modifier
-                                .graphicsLayer {
-                                    val s = 1f + 0.05f * pressState.progress.value
-                                    scaleX = s
-                                    scaleY = s
-                                }
-                                .clip(capsuleShape)
-                                .then(glassSurface)
-                        }
-                    )
-                    // One gesture for the whole bar: a tap picks the tab under the
-                    // finger, a drag along it carries the highlight 1:1 and lets go
-                    // on the nearest tab. Press state lives here too, so the halo
-                    // follows a drag the same way it follows a press. The axis
-                    // follows the bar: x when it lies flat, y when it stands up.
-                    .pointerInput(tabCount, tabSpanPx, isLandscape) {
-                        val slop = viewConfiguration.touchSlop
-                        val padPx = barPadding.toPx()
-                        awaitEachGesture {
-                            val down = awaitFirstDown(requireUnconsumed = false)
-                            // Fresh per gesture — the stack height animates with
-                            // the quick-button collapse, so a value frozen when
-                            // this block started would mis-map taps by one slot.
-                            val stackPx = actionStackPxState.floatValue
-                            fun alongBar(position: Offset) =
-                                if (isLandscape) position.y - stackPx else position.x
-                            // Above the capsule live the action circles; they own
-                            // their gestures, the tab gesture must not eat them.
-                            if (isLandscape && down.position.y < stackPx) {
-                                return@awaitEachGesture
-                            }
-                            pressState.press(down.position)
-                            barHolds += 1
-
-                            val downTab = floor((alongBar(down.position) - padPx) / tabSpanPx)
-                                .toInt().coerceIn(0, tabCount - 1)
-                            // Pressing a tab that is not the active one flies the
-                            // highlight over straight away, like the reference: the
-                            // bar answers the finger before the page moves.
-                            if (downTab != indicator.value.roundToInt()) {
-                                barScope.launch {
-                                    indicator.animateTo(
-                                        downTab.toFloat(),
-                                        spring(0.8f, 320f, 0.001f)
-                                    )
-                                }
-                            }
-
-                            var lastAlong = alongBar(down.position)
-                            var travel = 0f
-                            var dragging = false
-                            var lastTick = downTab
-
-                            while (true) {
-                                val event = awaitPointerEvent()
-                                val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                                if (!change.pressed) break
-                                val delta = alongBar(change.position) - lastAlong
-                                lastAlong = alongBar(change.position)
-                                travel += delta
-                                if (!dragging && abs(travel) > slop) dragging = true
-                                if (dragging) {
-                                    pressState.moveTo(change.position)
-                                    val position = (downTab + travel / tabSpanPx)
-                                        .coerceIn(0f, (tabCount - 1).toFloat())
-                                    barScope.launch { indicator.snapTo(position) }
-                                    val tick = position.roundToInt()
-                                    if (tick != lastTick) {
-                                        lastTick = tick
-                                        haptic.performHapticFeedback(
-                                            HapticFeedbackType.TextHandleMove
-                                        )
-                                    }
-                                    change.consume()
-                                }
-                            }
-
-                            pressState.release()
-                            val target = if (dragging) {
-                                indicator.value.roundToInt().coerceIn(0, tabCount - 1)
-                            } else {
-                                downTab
-                            }
-                            // Dragging already ticked once per tab crossed; a tap
-                            // crosses none, so it would have landed silently. It
-                            // gets the same single click the action circles give —
-                            // a light keyboard-class click rather than the tick,
-                            // so "I picked this" never feels like "I scrolled past
-                            // this".
-                            if (!dragging) {
-                                haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
-                            }
-                            goToTab(target)
-                            barHolds -= 1
-                        }
-                    },
-                contentAlignment = if (isLandscape) Alignment.TopCenter else Alignment.CenterStart
-            ) {
-                // The active tab carries the accent; the rest are held back so
-                // the highlight isn't the only thing telling them apart.
-                val selectedTint = MaterialTheme.colorScheme.primary
-                val unselectedTint = unselectedIconTint.copy(alpha = 0.78f)
-
-                // Sliding highlight, between the glass and the icons so the blur
-                // still reads behind it. The offset is read in placement, not in
-                // composition, so a drag doesn't recompose the tabs every frame.
-                // In landscape it lives inside the capsule group, whose own offset
-                // already covers the circle stack, so it only travels the tab axis.
-                //
-                // The Q-bounce lives here too: the slider jelly-stretches along
-                // the tab axis and bulges across it while held, and the 0.5-damping
-                // press spring makes it overshoot on release — the reference
-                // bounces its slider the same way, never the whole bar.
-                val highlight = Modifier
-                    .offset {
-                        val along = (barPadding + selectorInset).toPx().roundToInt() +
-                            (indicator.value * tabSpanPx).roundToInt()
-                        if (isLandscape) IntOffset(0, along) else IntOffset(along, 0)
-                    }
-                    .then(
-                        if (isLandscape) Modifier.width(selectorCross).height(selectorSpan)
-                        else Modifier.width(selectorSpan).height(selectorCross)
-                    )
-                    .clip(CircleShape)
-                    .graphicsLayer {
-                        val p = pressState.progress.value
-                        if (isLandscape) {
-                            scaleX = 1f + 0.05f * p
-                            scaleY = 1f + 0.14f * p
-                        } else {
-                            scaleX = 1f + 0.14f * p
-                            scaleY = 1f + 0.05f * p
-                        }
-                    }
-                    .background(selectorColor)
-
-                if (isLandscape) {
-                    // The capsule is a node of its own: pressing it scales glass,
-                    // highlight and labels together — the same answer the portrait
-                    // bar gives — while the circles overhead stay exactly put.
-                    Box(
-                        modifier = Modifier
-                            .offset(y = actionStack)
-                            .width(barThickness)
-                            .height(barLength)
-                            .graphicsLayer {
-                                val s = 1f + 0.05f * pressState.progress.value
-                                scaleX = s
-                                scaleY = s
-                            }
-                            .clip(capsuleShape)
-                            .then(glassSurface),
-                        contentAlignment = Alignment.TopCenter
-                    ) {
-                        Box(highlight)
-                        Column(
-                            modifier = Modifier.fillMaxSize().padding(vertical = barPadding),
-                            verticalArrangement = Arrangement.Center
-                        ) {
-                            bottomNavItems.forEachIndexed { index, screen ->
-                                BarTab(
-                                    icon = screen.icon,
-                                    label = stringResource(screen.labelRes),
-                                    selected = index == activeIndex,
-                                    tint = if (index == activeIndex) selectedTint else unselectedTint,
-                                    modifier = Modifier.weight(1f).fillMaxWidth(),
-                                    onClick = { goToTab(index) }
-                                )
-                            }
-                        }
-                    }
-                } else {
-                    Box(highlight)
-                    Row(
-                        modifier = Modifier.fillMaxSize().padding(horizontal = barPadding),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        bottomNavItems.forEachIndexed { index, screen ->
-                            BarTab(
+            if (!isLandscape) {
+                // NexioUI BottomBar: the tab pill with its drag-to-select
+                // capsule slider, glassing the pages through the softglass
+                // layer recorded above. The bar's pill width is derived from
+                // the HOST width (fraction × tabs), so the bar is wrapped in a
+                // fixed RailLength box: the pill then spans exactly the app's
+                // 260dp capsule, floats centred, and leaves room for the tune
+                // disc beside it (see barRowOffset and the disc row below).
+                // tabWidthFraction stays 1f/tabs so the pill fills that box.
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(bottom = BottomBarLift)
+                        .windowInsetsPadding(BottomBarInset)
+                        .width(RailLength)
+                        .offset(x = if (isPhoneLandscape) 0.dp else barRowOffset)
+                ) {
+                    // App-owned copy of NexioUI's BottomBar (ui/XenoBottomBar):
+                    // identical drag-to-select interaction, but the glass fill is
+                    // the app's teal instead of the library's fixed white, and the
+                    // selected tab is *deepened* (black 6% / white 10%) the way the
+                    // pre-migration bar did — the library hard-codes both.
+                    XenoBottomBar(
+                        items = bottomNavItems.map { screen ->
+                            BottomBarItem(
                                 icon = screen.icon,
                                 label = stringResource(screen.labelRes),
-                                selected = index == activeIndex,
-                                tint = if (index == activeIndex) selectedTint else unselectedTint,
-                                modifier = Modifier.weight(1f).fillMaxHeight(),
-                                onClick = { goToTab(index) }
+                                contentDescription = stringResource(screen.labelRes)
                             )
-                        }
+                        },
+                        selectedIndex = pagerState.currentPage,
+                        onSelect = { target -> goToTab(target) },
+                        backdrop = barGlassBackdrop,
+                        height = bottomBarHeight,
+                        tabWidthFraction = 1f / bottomNavItems.size,
+                        // The pre-migration bar was `barColor` at 58% over the
+                        // blurred backdrop; the glass paints the fill, so the
+                        // alpha is what keeps that same pale sheet.
+                        fillColor = barTint.copy(alpha = 0.58f),
+                        iconColor = unselectedIconTint,
+                        // The current tab wears the accent, the rest the muted
+                        // 78% label colour — the pre-migration emphasis.
+                        selectedIconColor = AppColors.linkColor(),
+                    )
+                }
+            } else {
+                // ---- Tablet-landscape: app-owned XenoRail ----
+                // The old "bottom bar standing on its end": one narrow glass
+                // capsule docked to the start edge, vertically centred, with
+                // the action discs riding above it in the same column. Pages
+                // clear it through the fixed RailPageStart gutter — no panel
+                // expand/collapse machinery any more.
+
+                val circleTint = AppColors.buttonTextColor()
+                val accentTint = MaterialTheme.colorScheme.primary
+                // Mirror the portrait record pill: the disc cross-fades its
+                // base to the same red glass (62% toward E53935) and paints its
+                // icon white while a measurement runs.
+                val recordTransition by animateFloatAsState(
+                    targetValue = if (isRecording) 1f else 0f,
+                    animationSpec = tween(durationMillis = 500),
+                    label = "railRecordTransition"
+                )
+                val recordIconTint by animateColorAsState(
+                    targetValue = if (isRecording) Color.White else circleTint,
+                    animationSpec = tween(durationMillis = 500),
+                    label = "railRecordIconTint"
+                )
+                val recordTintColor = lerp(
+                    barTint,
+                    Color(0xFFE53935),
+                    0.62f * recordTransition
+                )
+
+                // The rail's clear disc speaks the same wording as the portrait
+                // ClearButton's dialog; strings resolve in composition so the
+                // hot language switch provably re-resolves them.
+                val clearTitle = stringResource(R.string.clear_waveform_confirm_message)
+                val confirmLabel = stringResource(R.string.confirm_clear)
+                val cancelLabel = stringResource(R.string.cancel)
+                var showClearDialog by remember { mutableStateOf(false) }
+
+                // NexioUI 玻璃确认弹窗（平板/横屏侧栏的清除入口）。
+                OverlayDialog(
+                    show = showClearDialog,
+                    onDismissRequest = { showClearDialog = false },
+                    title = clearTitle,
+                    titleColor = if (AppColors.isDarkTheme()) AppColors.menuSummaryColor() else Color(0xFF00566B),
+                    fill = CustomizeFill(AppColors.barColor().copy(alpha = 0.58f)),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        FlatTextButton(
+                            text = cancelLabel,
+                            onClick = { showClearDialog = false },
+                            modifier = Modifier.weight(1f),
+                            textColor = AppColors.menuTitleColor(),
+                            // 深色玻璃上 Black@0.10 比弹窗底还暗，按钮沉进玻璃里；
+                            // 深色档翻成 White@0.14 让面从暗底上浮出来，浅色档维持原样。
+                            colors = ButtonDefaults.textButtonColors(
+                                color = if (AppColors.isDarkTheme()) Color.White else Color.Black,
+                                alpha = if (AppColors.isDarkTheme()) 0.14f else 0.10f,
+                            ),
+                        )
+                        FlatTextButton(
+                            text = confirmLabel,
+                            onClick = {
+                                showClearDialog = false
+                                viewModel.clearWaveform()
+                            },
+                            modifier = Modifier.weight(1f),
+                            textColor = Color.White,
+                            colors = ButtonDefaults.textButtonColors(
+                                color = Color(0xFFE53935),
+                                alpha = 1f,
+                            ),
+                        )
                     }
                 }
 
-                // Landscape only: the home actions ride above the rail as their
-                // own discs of glass (same material, same rim, same tint). Each
-                // one scales on its own press, so a tab press never moves them
-                // and a circle press never touches the capsule. The chart-tune
-                // disc leads the stack; it only lives on the home page, so its
-                // slot fades while the three actions below stay put.
-                if (isLandscape) {
-                    val circleTint = AppColors.buttonTextColor()
-                    val accentTint = MaterialTheme.colorScheme.primary
-
-                    // Mirror the portrait record pill: the disc cross-fades its
-                    // base to the same red glass (62% toward E53935), wears the
-                    // warm recording rim while running and paints its icon white.
-                    // The rim itself hard-swaps exactly like the pill's does.
-                    val recordTransition by animateFloatAsState(
-                        targetValue = if (isRecording) 1f else 0f,
-                        animationSpec = tween(durationMillis = 500),
-                        label = "railRecordTransition"
-                    )
-                    val recordIconTint by animateColorAsState(
-                        targetValue = if (isRecording) Color.White else circleTint,
-                        animationSpec = tween(durationMillis = 500),
-                        label = "railRecordIconTint"
-                    )
-                    // The red target keeps the circle's own translucency, so the
-                    // recording disc stays as see-through as its teal siblings.
-                    val recordSurfaceColor = lerp(
-                        barSurfaceColor,
-                        Color(0xFFE53935).copy(alpha = barSurfaceColor.alpha),
-                        0.62f
-                    )
-                    val recordCircleSurface = remember(
-                        backdrop, barSurfaceColor, glassEffects, recordTransition, isRecording
-                    ) {
-                        circleGlass(
-                            lerp(barSurfaceColor, recordSurfaceColor, recordTransition),
-                            highlight = if (isRecording) RecordingRimHighlight else GlassRimHighlight
+                // The action discs ride ABOVE the nav rail in one start-aligned
+                // column (the old Monitor-era arrangement). Each disc
+                // expands/fades on its own, so the column re-flows smoothly
+                // when the tune disc appears.
+                // Spacing lives on the children (bottom padding), NOT on a
+                // Column-level spacedBy: when the tune disc's AnimatedVisibility
+                // removes itself at the end of its exit animation, a spacedBy
+                // gap would vanish in a single frame — a visible jump right
+                // after the otherwise smooth re-centring. Padding on the
+                // children keeps every gap inside the animated measurement.
+                Column(
+                    modifier = Modifier
+                        .then(
+                            // The dock side: start edge (left) by default,
+                            // end edge (right) when the rail is mirrored.
+                            // The swap happens mid-switch while the column is
+                            // fully off-screen, so it never shows.
+                            if (RailDock.dockedRight) {
+                                Modifier.align(Alignment.CenterEnd)
+                                    .padding(end = RailPageGutter)
+                            } else {
+                                Modifier.align(Alignment.CenterStart)
+                                    .padding(start = RailPageGutter)
+                            }
                         )
+                        .windowInsetsPadding(RailTopInset)
+                        .graphicsLayer {
+                            // The dock-switch flight: slide out through the
+                            // occupied edge (leg 1), then in through the new
+                            // one (leg 2). Reading RailDock inside the layer
+                            // keeps every frame on the draw phase — no
+                            // per-frame recomposition of the column.
+                            val slide = (RailThickness + RailPageGutter) *
+                                (1f - RailDock.progress.value)
+                            translationX = if (RailDock.dockedRight) {
+                                slide.toPx()
+                            } else {
+                                -slide.toPx()
+                            }
+                        },
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    // Chart settings. The disc is the primary menu's
+                    // anchor; the panel seed hangs on it.
+                    AnimatedVisibility(
+                        visible = currentPage == 0 && AppSettings.chartTuneButtonEnabled,
+                        enter = fadeIn() + expandVertically() +
+                            scaleIn(initialScale = 0.6f),
+                        exit = fadeOut() + shrinkVertically() +
+                            scaleOut(targetScale = 0.6f)
+                    ) {
+                        // The glass disc is gone: the dropdown menu's own ball
+                        // (hosted full-screen below) now lives on this slot —
+                        // this empty box only feeds the slot's rect to it. The
+                        // gap below the disc is part of the animated content so
+                        // it shrinks to zero together with the slot.
+                        Column {
+                            Box(
+                                Modifier
+                                    .size(RailThickness)
+                                    .onGloballyPositioned { tuneAnchor = it.boundsInRoot() }
+                            )
+                            Spacer(Modifier.height(RailActionGap))
+                        }
                     }
-
-                    // Resolve the dialog strings here — where the hot language
-                    // switch provably re-resolves — and pass them in as plain
-                    // values; a Dialog captures its locals when it opens. The
-                    // rail's clear disc clears the waveform/chart, so it speaks
-                    // the same wording as the portrait ClearButton's dialog.
-                    val clearTitle = stringResource(R.string.clear_waveform_confirm_title)
-                    val clearMessage = stringResource(R.string.clear_waveform_confirm_message)
-                    val confirmLabel = stringResource(R.string.confirm_clear)
-                    val cancelLabel = stringResource(R.string.cancel)
-                    var showClearDialog by remember { mutableStateOf(false) }
-
-                    if (showClearDialog) {
-                        AlertDialog(
-                            onDismissRequest = { showClearDialog = false },
-                            title = { Text(clearTitle) },
-                            text = { Text(clearMessage) },
-                            confirmButton = {
-                                TextButton(onClick = {
-                                    showClearDialog = false
-                                    viewModel.clearWaveform()
-                                }) {
-                                    Text(confirmLabel)
-                                }
-                            },
-                            dismissButton = {
-                                TextButton(onClick = { showClearDialog = false }) {
-                                    Text(cancelLabel)
-                                }
+                    Box(Modifier.padding(bottom = RailActionGap)) {
+                        RailActionButton(
+                            backdrop = railGlassBackdrop,
+                            containerColor = connectTint,
+                            disabledContainerColor = disabledTintSurface,
+                            disabledTint = disabledContentTint,
+                            icon = if (isConnected) Icons.Default.LinkOff else Icons.Default.Usb,
+                            contentDescription = stringResource(
+                                if (isConnected) R.string.disconnect else R.string.connect
+                            ),
+                            enabled = true,
+                            tint = if (isConnected) accentTint else circleTint,
+                            onClick = {
+                                if (isConnected) viewModel.disconnect() else viewModel.connect()
                             }
                         )
                     }
-
-                    // Chart settings. The disc is the primary menu's anchor: it
-                    // reports its own bounds and hides while the panel is open.
-                    AnimatedVisibility(
-                        visible = currentPage == 0 && AppSettings.chartTuneButtonEnabled,
-                        enter = fadeIn() + scaleIn(initialScale = 0.6f),
-                        exit = fadeOut() + scaleOut(targetScale = 0.6f)
-                    ) {
-                        Box {
-                            RailActionButton(
-                                surface = circleSurface,
-                                disabledSurface = disabledCircleSurface,
-                                disabledTint = disabledContentTint,
-                                icon = Icons.Default.Tune,
-                                contentDescription = stringResource(R.string.chart_tune),
-                                enabled = true,
-                                tint = circleTint,
-                                modifier = Modifier,
-                                onClick = { showChartTune = true }
-                            )
-                            ChartTuneAnchorSeed(chartTuneAnchor)
-                        }
+                    Box(Modifier.padding(bottom = RailActionGap)) {
+                        RailActionButton(
+                            backdrop = railGlassBackdrop,
+                            containerColor = barTint,
+                            disabledContainerColor = disabledTintSurface,
+                            disabledTint = disabledContentTint,
+                            icon = Icons.Default.Clear,
+                            contentDescription = stringResource(R.string.clear),
+                            enabled = !isRecording,
+                            tint = circleTint,
+                            onClick = { showClearDialog = true }
+                        )
                     }
-                    RailActionButton(
-                        surface = connectCircleSurface,
-                        disabledSurface = disabledCircleSurface,
-                        disabledTint = disabledContentTint,
-                        icon = if (isConnected) Icons.Default.LinkOff else Icons.Default.Usb,
-                        contentDescription = stringResource(
-                            if (isConnected) R.string.disconnect else R.string.connect
-                        ),
-                        enabled = true,
-                        tint = if (isConnected) accentTint else circleTint,
-                        modifier = Modifier.offset(y = RailThickness + RailActionGap - railCollapse),
-                        onClick = { if (isConnected) viewModel.disconnect() else viewModel.connect() }
-                    )
-                    RailActionButton(
-                        surface = circleSurface,
-                        disabledSurface = disabledCircleSurface,
-                        disabledTint = disabledContentTint,
-                        icon = Icons.Default.Clear,
-                        contentDescription = stringResource(R.string.clear),
-                        enabled = !isRecording,
-                        tint = circleTint,
-                        modifier = Modifier.offset(y = (RailThickness + RailActionGap) * 2 - railCollapse),
-                        onClick = { showClearDialog = true }
-                    )
-                    RailActionButton(
-                        surface = recordCircleSurface,
-                        disabledSurface = disabledCircleSurface,
-                        disabledTint = disabledContentTint,
-                        icon = if (isRecording) Icons.Default.Stop else Icons.Default.FiberManualRecord,
-                        contentDescription = stringResource(
-                            if (isRecording) R.string.stop else R.string.record
-                        ),
-                        enabled = isConnected || isRecording,
-                        tint = recordIconTint,
-                        modifier = Modifier.offset(
-                            y = (RailThickness + RailActionGap) * 3 - railCollapse
-                        ),
-                        onClick = { viewModel.toggleRecording() }
+                    Box(Modifier.padding(bottom = RailActionGap)) {
+                        RailActionButton(
+                            backdrop = railGlassBackdrop,
+                            containerColor = recordTintColor,
+                            disabledContainerColor = disabledTintSurface,
+                            disabledTint = disabledContentTint,
+                            icon = if (isRecording) Icons.Default.Stop
+                                   else Icons.Default.FiberManualRecord,
+                            contentDescription = stringResource(
+                                if (isRecording) R.string.stop else R.string.record
+                            ),
+                            enabled = isConnected || isRecording,
+                            tint = recordIconTint,
+                            onClick = { viewModel.toggleRecording() }
+                        )
+                    }
+
+                    // The nav rail itself: the portrait XenoBottomBar standing
+                    // on its end — same glass, same deepened selected tab,
+                    // same drag-to-select capsule, axis flipped to Y.
+                    XenoRail(
+                        items = bottomNavItems.map { screen ->
+                            BottomBarItem(
+                                icon = screen.icon,
+                                label = stringResource(screen.labelRes),
+                                contentDescription = stringResource(screen.labelRes)
+                            )
+                        },
+                        selectedIndex = pagerState.currentPage,
+                        onSelect = { target -> goToTab(target) },
+                        backdrop = railGlassBackdrop,
+                        fillColor = barTint.copy(alpha = 0.58f),
+                        iconColor = unselectedIconTint,
+                        selectedIconColor = AppColors.linkColor(),
                     )
                 }
-            }
+            } // else (isLandscape XenoRail)
 
             // The chart-tune disc (phone layouts) — a full-height companion of
             // the bottom bar: same 60dp glass disc as the capsule is tall, kept
@@ -1093,29 +935,53 @@ fun XenoPowerApp(usbAttachEvents: MutableStateFlow<Boolean>) {
             // capsule, dead centre. Home page only: the disc fades in place, so
             // nothing behind it jumps.
             if (!isLandscape) {
+                // Same beat as the bar's slide: both keyed on `currentPage`, so
+                // the capsule moving left and the disc arriving run as one
+                // motion. An earlier version held the disc back until the pager
+                // settled; that removed the blink but split the choreography in
+                // two — the bar parked in its shifted slot, then the disc showed
+                // up. The blink was the old spring's 2-frame snap, which
+                // [DiscFadeMillis] now spends as a real 250ms fade, so waiting
+                // for the swipe is no longer needed to hide it.
                 AnimatedVisibility(
-                    visible = currentPage == 0 && AppSettings.chartTuneButtonEnabled,
-                    enter = fadeIn() + scaleIn(initialScale = 0.6f),
-                    exit = fadeOut() + scaleOut(targetScale = 0.6f),
+                    visibleState = tuneChromeVisible,
+                    // Fade only, in place — no scale. This box is invisible
+                    // (the ball is drawn by the full-screen host below), but
+                    // its bounds feed the host's anchor: scaling it would make
+                    // onGloballyPositioned report a moving rect and drag the
+                    // ball along with the transition.
+                    enter = fadeIn(tween(DiscFadeMillis)),
+                    exit = fadeOut(tween(DiscFadeMillis)),
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .windowInsetsPadding(BottomBarInset)
+                        // The shadow padding below grows the content by one
+                        // ShadowRoom on every side; because the box is bottom
+                        // aligned that lifts the disc by exactly that much.
+                        // Slide the whole node back down, so the disc keeps its
+                        // row with the bar while the extra room stays inside the
+                        // fade layer (and simply hangs into the inset below).
+                        .offset(y = ChartTuneShadowRoom)
                 ) {
                     val tuneDisc: @Composable () -> Unit = {
-                        Box {
-                            RailActionButton(
-                                surface = circleSurface,
-                                disabledSurface = disabledCircleSurface,
-                                disabledTint = disabledContentTint,
-                                icon = Icons.Default.Tune,
-                                contentDescription = stringResource(R.string.chart_tune),
-                                enabled = true,
-                                tint = unselectedIconTint,
-                                discSize = BottomBarHeight,
-                                modifier = Modifier,
-                                onClick = { showChartTune = true }
+                        // The disc's ring shadow is drawn *outside* its 60dp
+                        // bounds (radius + 2dp, then a 10dp blur). AnimatedVisibility
+                        // fades through an offscreen layer whose bounds are
+                        // exactly the content size, so for the whole fade the
+                        // shadow was clipped away and then popped back on the
+                        // last frame — the flash. This padding gives that layer
+                        // room to keep it; the disc itself does not move, since
+                        // both placements centre the padded box around it.
+                        Box(Modifier.padding(ChartTuneShadowRoom)) {
+                            // The glass disc is gone: the dropdown menu's own ball
+                            // (hosted full-screen below) now lives on this slot. The
+                            // padding keeps the ball's ring shadow inside the fade
+                            // layer (same clipping fix as the old disc).
+                            Box(
+                                Modifier
+                                    .size(BottomBarHeight)
+                                    .onGloballyPositioned { tuneAnchor = it.boundsInRoot() }
                             )
-                            ChartTuneAnchorSeed(chartTuneAnchor)
                         }
                     }
                     if (isPhoneLandscape) {
@@ -1145,35 +1011,230 @@ fun XenoPowerApp(usbAttachEvents: MutableStateFlow<Boolean>) {
                 }
             }
 
-        }
-
-        // The chart-tune menu pair. The primary panel anchors onto the disc
-        // (which reports its own bounds and hides while the menu is open);
-        // its host records itself into the submenu's scene layer — pages
-        // plus the primary menu, never the submenu itself. The submenu sits
-        // at root level last, so its scrim covers the whole window: a tap
-        // anywhere outside folds the pair back down.
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .miuixLayerBackdrop(chartMenuBackdrop)
-        ) {
-            ChartTuneMenu(
-                show = showChartTune,
-                anchor = chartTuneAnchor,
-                backdrop = glassPopupBackdrop,
-                state = chartTuneState,
-                onDismissRequest = {
-                    showChartTune = false
-                    chartTuneState.section = 0
+            // The chart-tune menu: NexioUI 0.1.5's MorphDropdownMenu, straight
+            // from the locally built library (settings.gradle.kts swaps the
+            // JitPack artifact for ../NexioUI-0.1.5, which carries this
+            // project's ballSize / triggerIconTint / colors additions — a
+            // native 60dp ball needs no scale-compensation layers). Its ball IS
+            // the trigger — collapsed it is the glass ball on the disc's old
+            // slot; open, the same node grows into the panel (upward here,
+            // since the slot sits at the bottom), and each row drills into a
+            // second-level option list that folds back on selection.
+            // Hosted by a full-screen box and pinned onto the slot's rect: the
+            // node can neither lay out the panel nor receive taps on it without
+            // that host.
+            AnimatedVisibility(
+                visibleState = tuneChromeVisible,
+                // The old disc's entrance/exit, restored: a 250ms fade while
+                // the whole layer grows from 0.6. The grow is what makes the
+                // ball slide in from the bar's right cap as the capsule makes
+                // room (recorded in the reference video); the fade alone read
+                // as a plain blink. The scale lives on the node's own
+                // graphicsLayer — not on this AnimatedVisibility — so the
+                // pivot can be computed in node coordinates, with no dependence
+                // on root-sized state that isn't measured on the first frame
+                // (an earlier attempt pinned the pivot there and the ball flew
+                // in from off its slot).
+                enter = fadeIn(tween(DiscFadeMillis)),
+                exit = fadeOut(tween(DiscFadeMillis)),
+            ) {
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .onGloballyPositioned { tuneHostOrigin = it.positionInRoot() }
+                ) {
+                    MorphDropdownMenu(
+                        show = showChartTune,
+                        onDismiss = { showChartTune = false },
+                        backdrop = barGlassBackdrop,
+                        ballSize = if (isLandscape) RailThickness else BottomBarHeight,
+                        expandUpward = !isLandscape,
+                        // Landscape rail sits on one screen edge: anchor the
+                        // ball/panel on that corner so the panel unfolds INTO
+                        // the screen — rightward when the rail is on the left
+                        // edge, leftward when it is mirrored to the right.
+                        alignStart = isLandscape && !RailDock.dockedRight,
+                        // The same teal the bar's own glass wears, so ball, bar and
+                        // rail stay one material.
+                        fill = CustomizeFill(barTint.copy(alpha = 0.58f)),
+                        triggerIcon = Icons.Default.Tune,
+                        // Same tint the bar's unselected tabs wear
+                        // (XenoBottomBar applies the 0.78 alpha itself).
+                        triggerIconTint = unselectedIconTint.copy(alpha = 0.78f),
+                        triggerContentDescription = stringResource(R.string.chart_tune),
+                        onExpand = { showChartTune = true },
+                        modifier = Modifier
+                            .graphicsLayer {
+                                // Pin the ball's centre onto the slot's centre. The
+                                // ball sits one shadow padding inside this node's
+                                // trailing corner, so its centre tracks the node's
+                                // size — which grows while the panel opens, sliding
+                                // the box so the ball stays put and the panel
+                                // unfolds out of it.
+                                val pad = MorphDropdownShadowPadding.toPx()
+                                val ball = (if (isLandscape) RailThickness else BottomBarHeight).toPx()
+                                // Ball's centre in node coords: at the corner
+                                // the rail docks to — leading (landscape, rail
+                                // on the left edge, panel opens rightward),
+                                // trailing (portrait, panel opens leftward),
+                                // trailing again when the landscape rail is
+                                // mirrored to the right edge.
+                                val bx = when {
+                                    isLandscape && !RailDock.dockedRight ->
+                                        pad + ball / 2f
+                                    else -> size.width - pad - ball / 2f
+                                }
+                                val by = if (!isLandscape) size.height - pad - ball / 2f
+                                         else pad + ball / 2f
+                                // The bloom scale, anchored where the old disc's
+                                // row was anchored. Composition order in
+                                // graphicsLayer puts translation OUTSIDE the scale,
+                                // so scaling around a pivot [ballR - discOffset]
+                                // pushes the drawn ball to
+                                // slot - (1 - scale) * discOffset: at 0.6 it starts
+                                // 54dp left of its slot — level with the capsule's
+                                // right cap — and slides right into place as it
+                                // grows, exactly the old disc's motion. Pivot Y on
+                                // the ball's own row, so the slide is horizontal
+                                // only. Landscape blooms in place (pivot on the
+                                // ball), matching its rail's expand-in-column.
+                                val discOffset = (RailLength + RailActionGap).toPx() / 2f
+                                val pivotX = if (!isLandscape) bx - discOffset else bx
+                                transformOrigin = TransformOrigin(
+                                    pivotFractionX = pivotX / size.width,
+                                    pivotFractionY = by / size.height,
+                                )
+                                scaleX = discScale
+                                scaleY = discScale
+                                translationX = tuneAnchor.center.x - tuneHostOrigin.x - bx
+                                translationY = tuneAnchor.center.y - tuneHostOrigin.y - by
+                            }
+                    ) {
+                        // Three quick settings mirroring the chart display section
+                        // on the settings page. Each row shows its current value as
+                        // the summary and drills into a second-level option list;
+                        // picking one applies it and folds the whole menu.
+                        // Old menu's text colours: dark-teal titles, teal summaries
+                        // and arrows (the link colour); selected options turn teal.
+                        // Both themes wear the SAME menu text colours (the light
+                        // palette): the library's dark defaults render white-gray
+                        // text that doesn't read as the same menu as light mode.
+                        val menuColors = DropdownColors(
+                            contentColor = AppColors.menuTitleColor(),
+                            summaryColor = AppColors.menuSummaryColor(),
+                            containerColor = Color.Transparent,
+                            selectedContentColor = AppColors.menuSummaryColor(),
+                            selectedSummaryColor = AppColors.menuSummaryColor(),
+                            selectedContainerColor = Color.Transparent,
+                            selectedIndicatorColor = AppColors.menuSummaryColor(),
+                        )
+                        val scaleAutoLabel = stringResource(R.string.chart_scale_auto)
+                        val scaleFullLabel = stringResource(R.string.chart_scale_full_range)
+                        val axisLabels = mapOf(
+                            ChartAxisMetric.VOLTAGE to stringResource(R.string.voltage_label),
+                            ChartAxisMetric.CURRENT to stringResource(R.string.current_label),
+                            ChartAxisMetric.POWER to stringResource(R.string.power_label),
+                            ChartAxisMetric.NONE to stringResource(R.string.chart_axis_none),
+                        )
+                        MorphDropdownMenuItem(
+                            text = stringResource(R.string.chart_scale_mode),
+                            summary = if (AppSettings.chartScaleMode == ChartScaleMode.AUTO)
+                                scaleAutoLabel else scaleFullLabel,
+                            colors = menuColors,
+                            children = {
+                                DropdownSubmenuRow(
+                                    text = scaleAutoLabel,
+                                    summary = null, icon = null, hasSubmenu = false,
+                                    expanded = false, arrowStartDegrees = 0f,
+                                    selected = AppSettings.chartScaleMode == ChartScaleMode.AUTO,
+                                    colors = menuColors,
+                                    onClick = {
+                                        // 选中只更新取值；二级折回一级，父菜单保留，
+                                        // 关闭交给点外部/BACK/切页。
+                                        AppSettings.updateChartScaleMode(ChartScaleMode.AUTO)
+                                    },
+                                )
+                                DropdownSubmenuRow(
+                                    text = scaleFullLabel,
+                                    summary = null, icon = null, hasSubmenu = false,
+                                    expanded = false, arrowStartDegrees = 0f,
+                                    selected = AppSettings.chartScaleMode == ChartScaleMode.FULL_RANGE,
+                                    colors = menuColors,
+                                    onClick = {
+                                        AppSettings.updateChartScaleMode(ChartScaleMode.FULL_RANGE)
+                                    },
+                                )
+                            },
+                        )
+                        MorphDropdownMenuItem(
+                            text = stringResource(R.string.chart_axis_left),
+                            summary = axisLabels[AppSettings.chartAxisLeft],
+                            colors = menuColors,
+                            children = {
+                                axisLabels.forEach { (metric, label) ->
+                                    DropdownSubmenuRow(
+                                        text = label,
+                                        summary = null, icon = null, hasSubmenu = false,
+                                        expanded = false, arrowStartDegrees = 0f,
+                                        selected = AppSettings.chartAxisLeft == metric,
+                                        colors = menuColors,
+                                        onClick = {
+                                            // The two axes stay distinct: taking the
+                                            // other side's metric swaps them instead
+                                            // of duplicating it.
+                                            if (metric != AppSettings.chartAxisLeft) {
+                                                if (metric == AppSettings.chartAxisRight &&
+                                                    metric != ChartAxisMetric.NONE
+                                                ) {
+                                                    AppSettings.updateChartAxes(
+                                                        metric, AppSettings.chartAxisLeft
+                                                    )
+                                                } else {
+                                                    AppSettings.updateChartAxes(
+                                                        metric, AppSettings.chartAxisRight
+                                                    )
+                                                }
+                                            }
+                                        },
+                                    )
+                                }
+                            },
+                        )
+                        MorphDropdownMenuItem(
+                            text = stringResource(R.string.chart_axis_right),
+                            summary = axisLabels[AppSettings.chartAxisRight],
+                            colors = menuColors,
+                            children = {
+                                axisLabels.forEach { (metric, label) ->
+                                    DropdownSubmenuRow(
+                                        text = label,
+                                        summary = null, icon = null, hasSubmenu = false,
+                                        expanded = false, arrowStartDegrees = 0f,
+                                        selected = AppSettings.chartAxisRight == metric,
+                                        colors = menuColors,
+                                        onClick = {
+                                            if (metric != AppSettings.chartAxisRight) {
+                                                if (metric == AppSettings.chartAxisLeft &&
+                                                    metric != ChartAxisMetric.NONE
+                                                ) {
+                                                    AppSettings.updateChartAxes(
+                                                        AppSettings.chartAxisRight, metric
+                                                    )
+                                                } else {
+                                                    AppSettings.updateChartAxes(
+                                                        AppSettings.chartAxisLeft, metric
+                                                    )
+                                                }
+                                            }
+                                        },
+                                    )
+                                }
+                            },
+                        )
+                    }
                 }
-            )
+            }
         }
-        ChartTuneSecondary(
-            anchor = chartTuneAnchor,
-            backdrop = chartMenuBackdrop,
-            state = chartTuneState
-        )
 
         // Release notes page. Last child on purpose: it covers the pager and
         // the floating bar, so the detail page owns the whole window.
@@ -1195,11 +1256,15 @@ fun XenoPowerApp(usbAttachEvents: MutableStateFlow<Boolean>) {
                 .then(
                     if (isLandscape) Modifier.padding(
                         start = RailPageStart, end = RailPageEnd, bottom = 16.dp
-                    )
+                    ) // Glide with the pages: same rigid dock-switch translation.
+                        .graphicsLayer {
+                            translationX = (RailDockSlide * RailDock.shift.value).toPx()
+                        }
                     else Modifier.windowInsetsPadding(BottomBarInset)
                         .padding(bottom = BottomBarHeight + BottomBarLift + 16.dp)
                 )
         )
+    }
     }
 }
 
@@ -1240,28 +1305,23 @@ private fun ChangelogHost(
 }
 
 /**
- * Invisible 24dp "seed" floating one action gap above the chart-tune disc —
- * the panel's collapsed endpoint. The disc itself never carries the anchor:
- * the menu morphs out of empty air above it, so the disc is never covered by
- * the collapsed material and there is nothing for its white glass to flash
- * against. The disc simply stays put while the menu opens.
+ * Fade of the portrait chart-tune disc — the same 250ms as the bar's slide
+ * (`barRowOffset`), so the capsule moving over and the disc arriving read as
+ * one gesture. The default spring finished in ~2 frames, which on 60dp of
+ * glass with a ring shadow looked like a blink rather than an arrival.
  */
-@Composable
-private fun BoxScope.ChartTuneAnchorSeed(anchor: GlassPopupAnchor) {
-    Spacer(
-        Modifier
-            .align(Alignment.TopCenter)
-            .offset(y = -(RailActionGap + 24.dp))
-            .size(24.dp)
-            .glassPopupAnchor(anchor, cornerRadius = 12.dp, floating = false)
-    )
-}
+private const val DiscFadeMillis = 250
 
 /**
- * One action circle hanging above the landscape rail. The disc is its own
- * piece of glass ([surface]) rather than part of the capsule's outline, so a
- * press scales the whole piece — glass, halo and icon — without the capsule
- * noticing; the same separation keeps a tab press from moving the circles.
+ * One action circle hanging above the landscape rail (and the portrait
+ * chart-tune disc). It is NexioUI's [NexioIconButton], so the disc wears the
+ * exact same softglass material as the bottom bar and the tablet panel —
+ * blur, refraction, directional light, the drag-stretch under the finger and
+ * the follow-the-finger press highlight all come from the library instead of
+ * a second, hand-rolled glass stack. Only the fill colour is ours: connect
+ * wears the deeper teal, clear/record sit on the bar colour, and a disabled
+ * action drops to the Material grey so it reads as inert rather than "dim
+ * but still active".
  */
 @Composable
 private fun RailActionButton(
@@ -1269,142 +1329,30 @@ private fun RailActionButton(
     contentDescription: String,
     enabled: Boolean,
     tint: Color,
-    surface: Modifier,
-    disabledSurface: Modifier,
+    containerColor: Color,
+    disabledContainerColor: Color,
     disabledTint: Color,
-    modifier: Modifier = Modifier,
+    backdrop: GlassBackdrop,
     // The rail's discs ride on the rail's own thickness; the floating
-    // chart-tune disc shrinks to 48dp to fit beside the portrait bar.
+    // chart-tune disc keeps the same 60dp footprint beside the bar.
     discSize: Dp = RailThickness,
-    // Applied to the icon alone — the chart-tune disc marks its icon as the
-    // glass popup's anchor content, so the transition copies just the glyph.
-    iconModifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
-    val interactionSource = remember { MutableInteractionSource() }
-    val pressed by interactionSource.collectIsPressedAsState()
-    // The disc already answers with glass and a halo; without this it is the
-    // only pressable thing in the app that answers in silence, while the rail
-    // beside it ticks on every tab it scrolls past.
-    val haptic = LocalHapticFeedback.current
-    val progress by animateFloatAsState(
-        targetValue = if (pressed) 1f else 0f,
-        animationSpec = spring(dampingRatio = 0.5f, stiffness = 300f),
-        label = "railActionPress"
+    val fillColor = if (enabled) containerColor else disabledContainerColor
+    NexioIconButton(
+        onClick = onClick,
+        backdrop = backdrop,
+        icon = icon,
+        contentDescription = contentDescription,
+        buttonHeight = discSize,
+        iconTint = if (enabled) tint else disabledTint,
+        // Both paths are covered: with glass on, the shader fill paints the
+        // tint; on the no-material tier the library falls back to
+        // containerColor, so it must carry the same colour.
+        containerColor = fillColor,
+        fill = CustomizeFill(fillColor),
+        enabled = enabled,
+        performHapticFeedback = true,
     )
-    // The halo must actually read on a 60dp disc: the slab's 0.04 peak is
-    // spread over a 90dp pool, but here the same energy lands in a much
-    // smaller circle, so it needs a stronger peak to feel like the capsule's
-    // press glow rather than a rendering accident.
-    val haloPeak = if (MaterialTheme.colorScheme.background.luminance() < 0.5f) 0.26f else 0.18f
-
-    Box(
-        modifier = modifier
-            .size(discSize)
-            // The scale wraps the glass too: the disc grows as one piece,
-            // exactly like the capsule does on a tab press. A 56dp disc needs
-            // a larger fraction than the 260dp capsule to travel a comparable
-            // distance at its rim (3.4dp a side here, 6.5dp there).
-            .graphicsLayer {
-                val scale = 1f + 0.12f * progress
-                scaleX = scale
-                scaleY = scale
-            }
-            // A disabled action goes grey, exactly like the portrait bar's
-            // filled buttons: the teal one is "live", the grey one is inert.
-            .then(if (enabled) surface else disabledSurface)
-            // The halo pools inside this circle only: unclipped it reaches
-            // 1.5x the diameter and washes over the capsule across the gap,
-            // which read as the capsule reacting to a circle press.
-            .clip(CircleShape)
-            .drawWithContent {
-                if (progress > 0.001f) {
-                    // Same two passes as the capsule: the whole disc lifts a
-                    // touch (Plus on pale glass barely moves, so it stays
-                    // tinted), then a core of light pools in the middle with a
-                    // longer falloff towards the rim — a full-strength wash to
-                    // the edge just bleached the disc white.
-                    drawRect(
-                        Color.White.copy(alpha = 0.05f * progress),
-                        blendMode = BlendMode.Plus
-                    )
-                    drawCircle(
-                        brush = Brush.radialGradient(
-                            0f to Color.White.copy(alpha = haloPeak * progress),
-                            0.38f to Color.White.copy(alpha = haloPeak * 0.7f * progress),
-                            1f to Color.Transparent
-                        ),
-                        radius = size.minDimension * 0.95f,
-                        blendMode = BlendMode.Plus
-                    )
-                }
-                drawContent()
-            }
-            .clickable(
-                interactionSource = interactionSource,
-                indication = null,
-                enabled = enabled,
-                role = Role.Button,
-                // Disabled discs keep their silence too: `clickable` never
-                // calls through when enabled is false, so a greyed-out record
-                // button cannot buzz for an action it refuses to take.
-                onClick = {
-                    haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
-                    onClick()
-                }
-            ),
-        contentAlignment = Alignment.Center
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = contentDescription,
-            tint = if (enabled) tint else disabledTint,
-            modifier = iconModifier.size(24.dp)
-        )
-    }
 }
 
-/**
- * One tab of the floating bar. Shared by both bar orientations so the icon /
- * label pairing (and its semantics) can't drift between the pill and the rail;
- * the caller decides how the cell takes up its share of the length.
- */
-@Composable
-private fun BarTab(
-    icon: ImageVector,
-    label: String,
-    selected: Boolean,
-    tint: Color,
-    modifier: Modifier = Modifier,
-    onClick: () -> Unit
-) {
-    Column(
-        modifier = modifier.semantics {
-            role = Role.Tab
-            this.selected = selected
-            contentDescription = label
-            this.onClick(label) {
-                onClick()
-                true
-            }
-        },
-        verticalArrangement = Arrangement.Center,
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = tint,
-            modifier = Modifier.size(24.dp)
-        )
-        Spacer(Modifier.height(2.dp))
-        Text(
-            text = label,
-            color = tint,
-            fontSize = 11.sp,
-            lineHeight = 13.sp,
-            fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
-            maxLines = 1
-        )
-    }
-}

@@ -187,13 +187,27 @@ object IslandHelper {
         // User gate + session gate: the island and the promoted Live Updates
         // template are RECORDING surfaces. A bare connection only raises the
         // keep-alive anchor — a plain ongoing entry — and must never pop the
-        // island the moment the device is plugged in. The router's cached
-        // detection is left alone, so flipping a toggle back takes effect on
-        // the next tick.
-        val mode = if (AppSettings.liveSurfaceEnabled && isRecording) {
-            LiveNotificationRouter.mode(context)
-        } else {
+        // island the moment the device is plugged in. The user's chosen
+        // style is honored only when the device can actually carry it; an
+        // unsupported pick falls back to the plain template (the settings
+        // page warns about it), and the router's cached probes keep this a
+        // cheap check on the 1 Hz tick.
+        val mode = if (!isRecording) {
             LiveNotificationRouter.Mode.PLAIN
+        } else when (AppSettings.notificationStyle) {
+            AppSettings.NotificationStyle.ISLAND ->
+                if (LiveNotificationRouter.islandAvailable(context)) {
+                    LiveNotificationRouter.Mode.ISLAND
+                } else {
+                    LiveNotificationRouter.Mode.PLAIN
+                }
+            AppSettings.NotificationStyle.LIVE_UPDATE ->
+                if (LiveNotificationRouter.liveUpdateAvailable(context)) {
+                    LiveNotificationRouter.Mode.LIVE_UPDATE
+                } else {
+                    LiveNotificationRouter.Mode.PLAIN
+                }
+            AppSettings.NotificationStyle.PLAIN -> LiveNotificationRouter.Mode.PLAIN
         }
         when (mode) {
             LiveNotificationRouter.Mode.ISLAND -> {

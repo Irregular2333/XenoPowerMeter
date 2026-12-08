@@ -1,8 +1,13 @@
 package com.irregular.xenopowermeter.ui
 
+import android.content.Context
+import android.content.res.Resources
+import android.os.Build
 import android.util.DisplayMetrics
 import android.util.Log
+import android.view.Display
 import android.view.View
+import android.view.WindowManager
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalConfiguration
@@ -36,9 +41,41 @@ fun isTabletLandscape(): Boolean {
     return isTablet && config.screenWidthDp > config.screenHeightDp
 }
 
+/**
+ * Tablet-class device check WITHOUT the orientation half — stable across
+ * rotation. Use this for gating settings whose feature persists across
+ * orientation changes (e.g. the landscape rail's dock side): the device will
+ * enter the tablet-landscape layout on rotation, so the preference stays live
+ * even while the user reads the settings page in portrait.
+ */
+@Composable
+fun isTabletDevice(): Boolean {
+    val view = LocalView.current
+    return remember(view) { isTabletDevice(view) }
+}
+
+/**
+ * Tablet-class device check for use OUTSIDE composition, e.g. locking the
+ * activity's orientation in [android.app.Activity.onCreate] before any view
+ * exists. Same 4-inch physical-edge rule as the composable variants.
+ */
+fun isTabletDevice(context: Context): Boolean {
+    val display: Display? =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            context.display
+        } else {
+            @Suppress("DEPRECATION")
+            (context.getSystemService(Context.WINDOW_SERVICE) as WindowManager)
+                .defaultDisplay
+        }
+    return isTabletDevice(display, context.resources)
+}
+
 /** Tablet-class device: the screen's shorter physical edge is ≥ 4 inches. */
-private fun isTabletDevice(view: View): Boolean {
-    val display = view.display
+private fun isTabletDevice(view: View): Boolean =
+    isTabletDevice(view.display, view.resources)
+
+private fun isTabletDevice(display: Display?, resources: Resources): Boolean {
     if (display != null) {
         val metrics = DisplayMetrics()
         @Suppress("DEPRECATION")
@@ -60,5 +97,5 @@ private fun isTabletDevice(view: View): Boolean {
     }
     // Physical metrics unavailable: fall back to the platform's own
     // tablet threshold. Same intent, just less robust to density overrides.
-    return view.resources.configuration.smallestScreenWidthDp >= 600
+    return resources.configuration.smallestScreenWidthDp >= 600
 }

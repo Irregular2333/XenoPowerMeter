@@ -18,38 +18,41 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import top.yukonga.miuix.kmp.blur.layerBackdrop as miuixLayerBackdrop
-import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop as rememberMiuixLayerBackdrop
 import androidx.core.content.ContextCompat
-import top.yukonga.miuix.kmp.basic.Scaffold as MiuixScaffold
-import top.yukonga.miuix.kmp.basic.Switch as MiuixSwitch
-import top.yukonga.miuix.kmp.basic.SwitchDefaults
+import com.haooz.nexioui.button.ButtonDefaults
+import com.haooz.nexioui.button.FlatTextButton
+import com.haooz.nexioui.card.Card as NexioCard
+import com.haooz.nexioui.card.CardDefaults as NexioCardDefaults
+import com.haooz.nexioui.overlaydialog.OverlayDialog
+import com.haooz.nexioui.switch.Switch as NexioSwitch
 import com.irregular.xenopowermeter.AppSettings
 import com.irregular.xenopowermeter.R
 import com.irregular.xenopowermeter.data.model.RangeMode
+import com.irregular.xenopowermeter.notification.LiveNotificationRouter
 
 import com.irregular.xenopowermeter.ui.BottomBarInset
+import com.irregular.xenopowermeter.ui.isTabletDevice
 import com.irregular.xenopowermeter.ui.BottomBarTopEdge
 import com.irregular.xenopowermeter.ui.BottomMeltOverhang
+import com.irregular.xenopowermeter.ui.GlassActionButton
 import com.irregular.xenopowermeter.ui.bottomEdgeContentFade
 import com.irregular.xenopowermeter.ui.RailPageEnd
 import com.irregular.xenopowermeter.ui.RailPageStart
 import com.irregular.xenopowermeter.ui.RailPageStart
 import com.irregular.xenopowermeter.ui.isTabletLandscape
 import com.irregular.xenopowermeter.ui.theme.AppColors
-import com.kyant.backdrop.backdrops.layerBackdrop
-import com.kyant.backdrop.backdrops.rememberLayerBackdrop
-import com.irregular.xenopowermeter.ui.ProgressiveBottomBlur
-import com.irregular.xenopowermeter.ui.ProgressiveTopBlur
+import com.haooz.nexioui.progressiveblurtopbar.ProgressiveBlurBottomEdge
+import com.haooz.nexioui.progressiveblurtopbar.ProgressiveBlurTopEdge
+import com.haooz.softglass.backdrop.backdrops.layerBackdrop
+import com.haooz.softglass.backdrop.backdrops.rememberLayerBackdrop
+import com.haooz.softglass.glass.CustomizeFill
 import com.irregular.xenopowermeter.ui.ScrollPageTitle
-import com.irregular.xenopowermeter.ui.TopBarSkirt
 import com.irregular.xenopowermeter.ui.rememberTopEdgeProgress
 import com.irregular.xenopowermeter.ui.scrollEdgeContentFade
 import com.irregular.xenopowermeter.viewmodel.WaveformViewModel
@@ -201,46 +204,31 @@ fun SettingsScreen(viewModel: WaveformViewModel) {
         }
     }
 
+    // The rail-aware flags (gutters, snackbar side, bottom bands) follow the
+    // ORIENTATION; the two-column card arrangement follows the DEVICE — a
+    // tablet gets the two-column settings page in portrait too, where the
+    // container below still reserves the floating bottom bar.
     val isLandscape = isTabletLandscape()
+    val useTwoColumns = isTabletDevice()
     val settingsScrollState = rememberScrollState()
+    // Flat card-colour recording layer for the three action buttons' glass.
+    // The buttons live inside the scroll layer ScrollableSettingsPage records
+    // for its blur bands (they would be sampling themselves), so — like the
+    // home pills' background-only layer — the glass samples this flat colour
+    // instead: it only needs what sits directly under the buttons, the card
+    // fill. ScrollableSettingsPage paints the matching flat Box behind the
+    // page.
+    val pillBackdrop = rememberLayerBackdrop()
 
-    // The miuix Scaffold only acts as the popup host (the dropdowns render
-    // their glass menus through MiuixPopupHost). Transparent background and
-    // zero insets keep it invisible; the app's own layout below is untouched.
-    //
-    // The glass menus blur a backdrop layer of this page: background color +
-    // cards, drawn here INSIDE the scaffold content so the popup host (drawn
-    // by the scaffold itself, a sibling above this box) is excluded — the
-    // panel must never sample itself.
-    val backgroundColor = MaterialTheme.colorScheme.background
-    val backgroundColorState = rememberUpdatedState(backgroundColor)
-    val glassBackdropOnDraw: ContentDrawScope.() -> Unit = remember {
-        {
-            drawRect(backgroundColorState.value)
-            drawContent()
-        }
-    }
-    val glassBackdrop = rememberMiuixLayerBackdrop(onDraw = glassBackdropOnDraw)
-    val glassDropdownHost = remember { mutableStateListOf<GlassDropdownEntry>() }
-
-    MiuixSettingsTheme {
-        CompositionLocalProvider(
-            LocalGlassBackdrop provides glassBackdrop,
-            LocalGlassDropdownHost provides glassDropdownHost
-        ) {
-        MiuixScaffold(
-            modifier = Modifier.fillMaxSize(),
-            containerColor = androidx.compose.ui.graphics.Color.Transparent,
-            contentWindowInsets = WindowInsets(0, 0, 0, 0)
-        ) { _ ->
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .miuixLayerBackdrop(glassBackdrop)
-            ) {
-        if (isLandscape) {
-            LandscapeSettingsLayout(
+    // Dropdown menus are NexioUI OptionDropdownMenus now: they render into the
+    // root AppNexioScaffold's popup slot, so this page needs no popup host or
+    // backdrop layer of its own. NexioTheme (from AppNexioTheme) already
+    // provides NexioIndication for the rows' press feedback.
+    Box(modifier = Modifier.fillMaxSize()) {
+        if (useTwoColumns) {
+            TwoColumnSettingsLayout(
                 scrollState = settingsScrollState,
+                pillBackdrop = pillBackdrop,
                 cardTextColor = cardTextColor,
                 settingsButtonColor = settingsButtonColor,
                 cardColor = cardColor,
@@ -261,6 +249,7 @@ fun SettingsScreen(viewModel: WaveformViewModel) {
         } else {
             PortraitSettingsLayout(
                 scrollState = settingsScrollState,
+                pillBackdrop = pillBackdrop,
                 cardTextColor = cardTextColor,
                 settingsButtonColor = settingsButtonColor,
                 cardColor = cardColor,
@@ -296,26 +285,13 @@ fun SettingsScreen(viewModel: WaveformViewModel) {
                     .padding(bottom = bottomBarZone + 16.dp)
             }
         )
-            }
-
-            // Glass dropdown popups registered by the rows, rendered here as a
-            // layer ABOVE the backdrop-sampled content (so the panels never
-            // sample themselves). No PopupLayout wrapper: the glass surface
-            // handles outside taps itself and leaves no touch interceptor
-            // behind after dismissal.
-            glassDropdownHost.forEach { entry ->
-                key(entry) {
-                    entry.content()
-                }
-            }
-        }
-        } // CompositionLocalProvider(LocalGlassBackdrop)
     }
 }
 
 @Composable
 private fun ScrollableSettingsPage(
     scrollState: ScrollState,
+    pillBackdrop: com.haooz.softglass.backdrop.backdrops.LayerBackdrop,
     modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit
 ) {
@@ -350,13 +326,21 @@ private fun ScrollableSettingsPage(
     // The top material only exists while the page is scrolled.
     val topEdgeProgress = rememberTopEdgeProgress(scrollState)
     // Shorter than the shared 56dp bar height: this page has no title living
-    // in the band, so a shallow slab covers the status bar gap plus a sliver
-    // of breathing room and stays out of the first card's way.
-    val topMaterialHeight = contentTopSpace + 24.dp
+    // in the band, so a shallow slab covers the status bar plus 45dp and
+    // stays out of the first card's way.
+    val topMaterialHeight = statusBarTop + 45.dp
 
     Box(modifier = modifier.fillMaxSize()) {
-        // The bounce is the app-wide translation-only overscroll (see
-        // BouncyOverscroll): it moves the viewport without re-recording the
+        // The flat colour the action buttons' glass samples (see pillBackdrop):
+        // recorded behind the page, one viewport large.
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .layerBackdrop(pillBackdrop)
+                .background(AppColors.cardColor())
+        )
+        // The bounce is the app-wide translation-only overscroll (the library's
+        // NexioOverscrollFactory): it moves the viewport without re-recording the
         // content into a stretched RenderNode, so the backdrop this page hands
         // to the glass stays valid from frame to frame.
         Column(
@@ -372,7 +356,11 @@ private fun ScrollableSettingsPage(
                 // half-transparent copy.
                 .scrollEdgeContentFade(
                     progress = { topEdgeProgress.value },
-                    headerHeight = topMaterialHeight + TopBarSkirt
+                    headerHeight = topMaterialHeight + 10.dp,
+                    // Fade only below the status bar, matching the changelog
+                    // page: without this the ramp spreads across the status
+                    // bar strip and content there never fully dissolves.
+                    headerTop = statusBarTop
                 )
                 // Bottom mirror: rows dissolve into the page as they slide
                 // under the pill, the same dissolve-to-background the top
@@ -403,7 +391,7 @@ private fun ScrollableSettingsPage(
             // its own — it just moves the melt start higher, so a row is
             // already slightly soft by the time it meets the glass instead of
             // changing state at the pill's top edge.
-            ProgressiveBottomBlur(
+            ProgressiveBlurBottomEdge(
                 backdrop = pageBackdrop,
                 modifier = Modifier.align(Alignment.BottomCenter),
                 bandHeight = BottomBarTopEdge + BottomMeltOverhang,
@@ -411,12 +399,14 @@ private fun ScrollableSettingsPage(
             )
         }
 
-        ProgressiveTopBlur(
+        ProgressiveBlurTopEdge(
             backdrop = pageBackdrop,
             progress = { topEdgeProgress.value },
             modifier = Modifier.align(Alignment.TopCenter),
             bandHeight = topMaterialHeight,
-            maxBlur = 18.dp
+            maxBlur = 20.dp,
+            tintIntensity = 0f,
+            edgeFadeStart = 0.85f
         )
 
         // Page name in the band once content has slid underneath — the blur
@@ -432,7 +422,7 @@ private fun ScrollableSettingsPage(
                 // Same leading edge as the section titles below: they sit
                 // directly on the column's contentStart, so this label must
                 // too — not the cards' inner 16dp inset.
-                .padding(top = statusBarTop + 8.dp, start = contentStart)
+                .padding(top = statusBarTop, start = contentStart)
         )
     }
 }
@@ -440,6 +430,7 @@ private fun ScrollableSettingsPage(
 @Composable
 private fun PortraitSettingsLayout(
     scrollState: ScrollState,
+    pillBackdrop: com.haooz.softglass.backdrop.backdrops.LayerBackdrop,
     cardTextColor: androidx.compose.ui.graphics.Color,
     settingsButtonColor: androidx.compose.ui.graphics.Color,
     cardColor: androidx.compose.ui.graphics.Color,
@@ -459,6 +450,7 @@ private fun PortraitSettingsLayout(
 ) {
     ScrollableSettingsPage(
         scrollState = scrollState,
+        pillBackdrop = pillBackdrop,
         modifier = Modifier.fillMaxSize()
     ) {
         Column(
@@ -473,20 +465,21 @@ private fun PortraitSettingsLayout(
             ChartDisplayCard(cardTextColor, valueColor)
 
             DisplaySectionTitle(stringResource(R.string.data_record), Icons.Default.Usb)
-            DataRecordCard(cardTextColor, valueColor, settingsButtonColor, viewModel, recorder, entryCount, duration, scope, snackbarHostState, context, permissionLauncher, saveBinLauncher, saveCsvLauncher, generateFileName)
+            DataRecordCard(cardTextColor, valueColor, settingsButtonColor, pillBackdrop, viewModel, recorder, entryCount, duration, scope, snackbarHostState, context, permissionLauncher, saveBinLauncher, saveCsvLauncher, generateFileName)
 
             DisplaySectionTitle(stringResource(R.string.settings_notification), Icons.Default.Notifications)
             NotificationCard(cardTextColor, valueColor, permissionLauncher)
 
             DisplaySectionTitle(stringResource(R.string.calibration), Icons.Default.Straighten)
-            CalibrationCard(settingsButtonColor, calibration, isConnected, viewModel)
+            CalibrationCard(settingsButtonColor, pillBackdrop, calibration, isConnected, viewModel)
         }
     }
 }
 
 @Composable
-private fun LandscapeSettingsLayout(
+private fun TwoColumnSettingsLayout(
     scrollState: ScrollState,
+    pillBackdrop: com.haooz.softglass.backdrop.backdrops.LayerBackdrop,
     cardTextColor: androidx.compose.ui.graphics.Color,
     settingsButtonColor: androidx.compose.ui.graphics.Color,
     cardColor: androidx.compose.ui.graphics.Color,
@@ -508,6 +501,7 @@ private fun LandscapeSettingsLayout(
 
     ScrollableSettingsPage(
         scrollState = scrollState,
+        pillBackdrop = pillBackdrop,
         modifier = Modifier.fillMaxSize()
     ) {
         Row(
@@ -524,8 +518,8 @@ private fun LandscapeSettingsLayout(
                 DisplaySectionTitle(stringResource(R.string.chart_display), Icons.Default.ShowChart)
                 ChartDisplayCard(cardTextColor, valueColor)
 
-                DisplaySectionTitle(stringResource(R.string.calibration), Icons.Default.Straighten)
-                CalibrationCard(settingsButtonColor, calibration, isConnected, viewModel)
+                DisplaySectionTitle(stringResource(R.string.settings_notification), Icons.Default.Notifications)
+                NotificationCard(cardTextColor, valueColor, permissionLauncher)
             }
 
             Column(
@@ -533,10 +527,10 @@ private fun LandscapeSettingsLayout(
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 DisplaySectionTitle(stringResource(R.string.data_record), Icons.Default.Usb)
-                DataRecordCard(cardTextColor, valueColor, settingsButtonColor, viewModel, recorder, entryCount, duration, scope, snackbarHostState, context, permissionLauncher, saveBinLauncher, saveCsvLauncher, generateFileName)
+                DataRecordCard(cardTextColor, valueColor, settingsButtonColor, pillBackdrop, viewModel, recorder, entryCount, duration, scope, snackbarHostState, context, permissionLauncher, saveBinLauncher, saveCsvLauncher, generateFileName)
 
-                DisplaySectionTitle(stringResource(R.string.settings_notification), Icons.Default.Notifications)
-                NotificationCard(cardTextColor, valueColor, permissionLauncher)
+                DisplaySectionTitle(stringResource(R.string.calibration), Icons.Default.Straighten)
+                CalibrationCard(settingsButtonColor, pillBackdrop, calibration, isConnected, viewModel)
             }
         }
     }
@@ -571,22 +565,28 @@ private fun DisplayCard(
 ) {
     @Suppress("UNUSED_VARIABLE")
     val lang = AppSettings.language
-    val cardColor = AppColors.cardColor()
-    Card(
+    // NexioUI Card: default surfaceContainer already maps to AppColors.cardColor
+    // in the theme bridge, continuous-curvature 20dp corners, zero inside margin
+    // so the rows still span the full card width.
+    NexioCard(
         modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = cardColor)
+        colors = NexioCardDefaults.defaultColors(color = AppColors.cardColor()),
     ) {
         // No padding at all: the rows span the full card and each is
-        // exactly one half of the card height, so the miuix press
+        // exactly one half of the card height, so the press-row highlight
         // highlight covers a perfect half of the card, clipped to the
         // rounded corners. Rows inset their own content by 16dp
-        // (MiuixRowInsideMargin).
+        // (PreferenceRowInsideMargin).
         Column {
             // Everything on this card shows its new value the moment it is
             // picked, so none of it announces itself with a snackbar.
             LanguageSetting(labelColor, valueColor)
             ColorModeSetting(labelColor, valueColor)
-            RailPositionSetting(labelColor, valueColor)
+            // The large-screen rail's dock side is an app-display preference.
+            // It is visible everywhere but only live on tablet-class devices —
+            // a phone's landscape keeps the portrait bottom bar, so there the
+            // row is greyed out rather than hidden.
+            RailSideSetting(labelColor, valueColor)
         }
     }
 }
@@ -601,10 +601,9 @@ private fun ChartDisplayCard(
     labelColor: androidx.compose.ui.graphics.Color,
     valueColor: androidx.compose.ui.graphics.Color
 ) {
-    val cardColor = AppColors.cardColor()
-    Card(
+    NexioCard(
         modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = cardColor)
+        colors = NexioCardDefaults.defaultColors(color = AppColors.cardColor()),
     ) {
         // Same recipe as DisplayCard: no card padding, rows span the full
         // card width at a uniform 44dp and inset their own content by 16dp.
@@ -622,6 +621,7 @@ private fun DataRecordCard(
     labelColor: androidx.compose.ui.graphics.Color,
     valueColor: androidx.compose.ui.graphics.Color,
     settingsButtonColor: androidx.compose.ui.graphics.Color,
+    pillBackdrop: com.haooz.softglass.backdrop.backdrops.LayerBackdrop,
     viewModel: WaveformViewModel,
     recorder: com.irregular.xenopowermeter.recording.Recorder,
     entryCount: Int,
@@ -634,18 +634,17 @@ private fun DataRecordCard(
     saveCsvLauncher: androidx.activity.result.ActivityResultLauncher<String>,
     generateFileName: (String) -> String
 ) {
-    val cardColor = AppColors.cardColor()
     val isRecording by recorder.isRecording.collectAsState()
     val exportNeedPause by rememberUpdatedState(stringResource(R.string.export_need_pause))
-    Card(
+    NexioCard(
         modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = cardColor)
+        colors = NexioCardDefaults.defaultColors(color = AppColors.cardColor()),
     ) {
         // Same recipe as DisplayCard: no card padding — every row spans the
-        // full card width at a uniform 44dp (the duration-limit row's miuix
+        // full card width at a uniform 44dp (the duration-limit row's
         // press highlight covers its whole line, clipped to the rounded
         // corners), each row insets its own content by 16dp, and the button
-        // row carries its own vertical spacing. Every row is miuix-demo
+        // row carries its own vertical spacing. Every row is preference-row
         // pressable: dropdown/switch rows act on tap, the pure read-out rows
         // (count / duration) show the highlight but trigger nothing.
         Column {
@@ -656,8 +655,8 @@ private fun DataRecordCard(
                 RangeSetting(labelColor, valueColor) { range -> viewModel.setRange(range) }
                 RecordingDurationLimitSetting(labelColor, valueColor)
 
-                // Pure read-outs, but still miuix-demo pressable rows: the
-                // tap target covers the whole line and the MiuixIndication
+                // Pure read-outs, but still preference-row pressable rows: the
+                // tap target covers the whole line and the PressRowIndication
                 // highlight plays on press, while the empty onClick makes
                 // sure nothing actually happens on release.
                 Row(
@@ -697,7 +696,11 @@ private fun DataRecordCard(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
-                    Button(
+                    // Same glass recipe as the home pills (soft-glass material,
+                    // press light, 2dp press growth) minus the finger-follow
+                    // drag: see GlassActionButton. Disabled content dims via
+                    // the button's own 45% content alpha.
+                    GlassActionButton(
                         onClick = {
                             if (isRecording) {
                                 scope.launch { snackbarHostState.showSnackbar(exportNeedPause) }
@@ -705,104 +708,105 @@ private fun DataRecordCard(
                                 showExportMenu = true
                             }
                         },
+                        tint = settingsButtonColor,
+                        backdrop = pillBackdrop,
                         enabled = entryCount > 0,
-                        modifier = Modifier.fillMaxSize(),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = settingsButtonColor,
-                            contentColor = labelColor,
-                            disabledContainerColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f),
-                            disabledContentColor = labelColor.copy(alpha = 0.45f)
-                        )
+                        modifier = Modifier.fillMaxSize()
                     ) {
-                        // Home GlassPill keeps its icon neutral (ambient
-                        // LocalContentColor) while the label takes the teal —
-                        // the disabled icon reads as plain gray there. The M3
-                        // Button paints both from disabledContentColor, which
-                        // tints the icon teal at 45%, so mirror the home rule:
-                        // neutral onSurface gray when disabled, inherit when on.
                         Icon(
                             Icons.Default.Save,
                             contentDescription = null,
-                            tint = if (entryCount > 0) LocalContentColor.current
-                            else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.45f),
+                            tint = labelColor,
                             modifier = Modifier.size(16.dp)
                         )
                         Spacer(modifier = Modifier.width(4.dp))
                         Text(
                             text = stringResource(R.string.export_data),
+                            color = labelColor,
+                            fontSize = 14.sp,
+                            // Pin the line box to the glyph size: inheriting the
+                            // theme's 24sp bodyLarge line height centres the *line
+                            // box* but leaves the CJK glyphs sagging below centre
+                            // (asymmetric font metrics). The home pill's BasicText
+                            // builds a fresh TextStyle for the same reason.
+                            lineHeight = 14.sp,
+                            fontWeight = FontWeight.Medium,
                             maxLines = 1,
                             softWrap = false,
                             overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
                         )
                     }
-                    val exportCtx = AppSettings.localizedContext(context)
-                    Box(modifier = Modifier.align(Alignment.BottomEnd)) {
-                        DropdownMenu(
-                            expanded = showExportMenu,
-                            onDismissRequest = { showExportMenu = false }
+                    // NexioUI 玻璃选择弹窗：与清除数据弹窗同一配方（蓝青玻璃 +
+                    // 分档标题色），仅让用户选导出格式，两个选项同款中性样式。
+                    // 无取消键：点外部或返回键关闭（同原下拉菜单）。
+                    val exportTitle = stringResource(R.string.export_format_title)
+                    val binLabel = stringResource(R.string.export_button_bin)
+                    val csvLabel = stringResource(R.string.export_button_csv)
+                    OverlayDialog(
+                        show = showExportMenu,
+                        onDismissRequest = { showExportMenu = false },
+                        title = exportTitle,
+                        titleColor = if (AppColors.isDarkTheme()) AppColors.menuSummaryColor() else androidx.compose.ui.graphics.Color(0xFF00566B),
+                        fill = CustomizeFill(AppColors.barColor().copy(alpha = 0.58f)),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            DropdownMenuItem(
-                                text = { Text(exportCtx.getString(R.string.export_option_bin)) },
-                                leadingIcon = {
-                                    // Match the menu label's onSurface dark gray; the
-                                    // M3 default leadingIcon tint (onSurfaceVariant)
-                                    // renders visibly lighter next to the text.
-                                    Icon(
-                                        Icons.Default.Save,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.onSurface,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                },
+                            FlatTextButton(
+                                text = binLabel,
                                 onClick = {
                                     showExportMenu = false
                                     saveBinLauncher.launch(generateFileName("bin"))
-                                }
-                            )
-                            DropdownMenuItem(
-                                text = { Text(exportCtx.getString(R.string.export_option_csv)) },
-                                leadingIcon = {
-                                    Icon(
-                                        Icons.Default.TableChart,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.onSurface,
-                                        modifier = Modifier.size(18.dp)
-                                    )
                                 },
+                                modifier = Modifier.weight(1f),
+                                textColor = AppColors.menuTitleColor(),
+                                // 深色档 White@0.14：按钮面从暗玻璃上浮出来（清除弹窗同款）。
+                                colors = ButtonDefaults.textButtonColors(
+                                    color = if (AppColors.isDarkTheme()) androidx.compose.ui.graphics.Color.White else androidx.compose.ui.graphics.Color.Black,
+                                    alpha = if (AppColors.isDarkTheme()) 0.14f else 0.10f,
+                                ),
+                            )
+                            FlatTextButton(
+                                text = csvLabel,
                                 onClick = {
                                     showExportMenu = false
                                     saveCsvLauncher.launch(generateFileName("csv"))
-                                }
+                                },
+                                modifier = Modifier.weight(1f),
+                                textColor = AppColors.menuTitleColor(),
+                                colors = ButtonDefaults.textButtonColors(
+                                    color = if (AppColors.isDarkTheme()) androidx.compose.ui.graphics.Color.White else androidx.compose.ui.graphics.Color.Black,
+                                    alpha = if (AppColors.isDarkTheme()) 0.14f else 0.10f,
+                                ),
                             )
                         }
                     }
                 }
                 Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
-                    Button(
+                    GlassActionButton(
                         onClick = {
                             clearSessionId = recorder.sessionId
                             showClearDialog = true
                         },
+                        tint = settingsButtonColor,
+                        backdrop = pillBackdrop,
                         enabled = entryCount > 0 && !isRecording,
-                        modifier = Modifier.fillMaxSize(),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = settingsButtonColor,
-                            contentColor = labelColor,
-                            disabledContainerColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f),
-                            disabledContentColor = labelColor.copy(alpha = 0.45f)
-                        )
+                        modifier = Modifier.fillMaxSize()
                     ) {
-                        // Neutral gray when disabled — see the export button.
                         Icon(
                             Icons.Default.Delete,
                             contentDescription = null,
-                            tint = if (entryCount > 0 && !isRecording) LocalContentColor.current
-                            else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.45f),
+                            tint = labelColor,
                             modifier = Modifier.size(16.dp)
                         )
                         Spacer(modifier = Modifier.width(4.dp))
                         Text(
                             text = stringResource(R.string.clear),
+                            color = labelColor,
+                            fontSize = 14.sp,
+                            lineHeight = 14.sp,
+                            fontWeight = FontWeight.Medium,
                             maxLines = 1,
                             softWrap = false,
                             overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
@@ -811,24 +815,52 @@ private fun DataRecordCard(
                 }
             }
 
-            if (showClearDialog) {
-                AlertDialog(
-                    onDismissRequest = { showClearDialog = false },
-                    title = { Text(stringResource(R.string.clear_confirm_title)) },
-                    text = { Text(stringResource(R.string.clear_recorded_data_confirm)) },
-                    confirmButton = {
-                        TextButton(onClick = {
+            // NexioUI 玻璃确认弹窗：配方与首页清除波形弹窗一致（蓝青玻璃 +
+            // 分档标题色 + 红色确认键），仅文案不同——清除的是全部已记录数据。
+            // 问句直接作为标题（首页同款：无正文行）。字符串在组合期解析，
+            // 语言热切换时随重组刷新。
+            val clearTitle = stringResource(R.string.clear_recorded_data_confirm)
+            val confirmLabel = stringResource(R.string.confirm_clear)
+            val cancelLabel = stringResource(R.string.cancel)
+            OverlayDialog(
+                show = showClearDialog,
+                onDismissRequest = { showClearDialog = false },
+                title = clearTitle,
+                titleColor = if (AppColors.isDarkTheme()) AppColors.menuSummaryColor() else androidx.compose.ui.graphics.Color(0xFF00566B),
+                fill = CustomizeFill(AppColors.barColor().copy(alpha = 0.58f)),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    FlatTextButton(
+                        text = cancelLabel,
+                        onClick = { showClearDialog = false },
+                        modifier = Modifier.weight(1f),
+                        textColor = AppColors.menuTitleColor(),
+                        // 深色档 White@0.14：按钮面从暗玻璃上浮出来（首页同款）。
+                        colors = ButtonDefaults.textButtonColors(
+                            color = if (AppColors.isDarkTheme()) androidx.compose.ui.graphics.Color.White else androidx.compose.ui.graphics.Color.Black,
+                            alpha = if (AppColors.isDarkTheme()) 0.14f else 0.10f,
+                        ),
+                    )
+                    FlatTextButton(
+                        text = confirmLabel,
+                        onClick = {
                             showClearDialog = false
                             val expectedSessionId = clearSessionId
                             scope.launch(Dispatchers.IO) {
                                 recorder.clearRecordingIfStopped(expectedSessionId)
                             }
-                        }) { Text(stringResource(R.string.confirm_clear)) }
-                    },
-                    dismissButton = {
-                        TextButton(onClick = { showClearDialog = false }) { Text(stringResource(R.string.cancel)) }
-                    }
-                )
+                        },
+                        modifier = Modifier.weight(1f),
+                        textColor = androidx.compose.ui.graphics.Color.White,
+                        colors = ButtonDefaults.textButtonColors(
+                            color = androidx.compose.ui.graphics.Color(0xFFE53935),
+                            alpha = 1f,
+                        ),
+                    )
+                }
             }
         }
     }
@@ -837,14 +869,14 @@ private fun DataRecordCard(
 @Composable
 private fun CalibrationCard(
     settingsButtonColor: androidx.compose.ui.graphics.Color,
+    pillBackdrop: com.haooz.softglass.backdrop.backdrops.LayerBackdrop,
     calibration: com.irregular.xenopowermeter.data.model.Calibration,
     isConnected: Boolean,
     viewModel: WaveformViewModel
 ) {
-    val cardColor = AppColors.cardColor()
-    Card(
+    NexioCard(
         modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = cardColor)
+        colors = NexioCardDefaults.defaultColors(color = AppColors.cardColor()),
     ) {
         // Same recipe as DisplayCard: no card padding, rows span the full
         // card width at a uniform 44dp and inset their own content by 16dp;
@@ -859,8 +891,10 @@ private fun CalibrationCard(
                 CalibrationRow(stringResource(R.string.calibration_high_offset), calibration.highOffsetUa, "\u03BCA")
             }
 
-            Button(
+            GlassActionButton(
                 onClick = { viewModel.loadCalibration() },
+                tint = settingsButtonColor,
+                backdrop = pillBackdrop,
                 enabled = isConnected,
                 modifier = Modifier.fillMaxWidth()
                     // Same perceived-margin trick as the device card: the
@@ -868,47 +902,45 @@ private fun CalibrationCard(
                     // whitespace below it, so 2dp here yields a visible 12dp
                     // gap — identical to the left/right/bottom insets.
                     .padding(start = 12.dp, top = 2.dp, end = 12.dp, bottom = 12.dp)
-                    .height(40.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = settingsButtonColor,
-                    contentColor = AppColors.buttonTextColor(),
-                    disabledContainerColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f),
-                    disabledContentColor = AppColors.buttonTextColor().copy(alpha = 0.45f)
-                )
+                    .height(40.dp)
             ) {
-                // Neutral gray when disabled — see the export button.
                 Icon(
                     Icons.Default.Refresh,
                     contentDescription = null,
-                    tint = if (isConnected) LocalContentColor.current
-                    else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.45f),
+                    tint = AppColors.buttonTextColor(),
                     modifier = Modifier.size(16.dp)
                 )
                 Spacer(modifier = Modifier.width(4.dp))
-                Text(stringResource(R.string.read))
+                Text(
+                    stringResource(R.string.read),
+                    color = AppColors.buttonTextColor(),
+                    fontSize = 14.sp,
+                    lineHeight = 14.sp,
+                    fontWeight = FontWeight.Medium
+                )
             }
         }
     }
 }
 
 /**
- * Content inset for miuix preference rows. The horizontal 16dp matches the
+ * Content inset for preference rows. The horizontal 16dp matches the
  * card padding the hand-built rows live under, but is applied INSIDE the row:
- * the row itself spans the full card width, so the miuix press/hold highlight
+ * the row itself spans the full card width, so the press-row highlight/hold highlight
  * covers the whole line (clipped to the card's rounded corners by the card
  * surface) instead of an inset rectangle. Vertical 8dp + title line height
  * keeps the ~38dp rhythm the hand-built rows use.
  */
-private val MiuixRowInsideMargin = androidx.compose.foundation.layout.PaddingValues(
+private val PreferenceRowInsideMargin = androidx.compose.foundation.layout.PaddingValues(
     horizontal = 16.dp, vertical = 8.dp
 )
 
 /**
  * Uniform 44dp height for the dropdown/switch preference rows. The card
- * comments (e.g. DisplayCard) describe how the miuix press highlight covers
+ * comments (e.g. DisplayCard) describe how the press-row highlight highlight covers
  * a uniform fraction of the card given this height.
  */
-private val MiuixDisplayRowHeight = Modifier.height(44.dp)
+private val PreferenceDisplayRowHeight = Modifier.height(44.dp)
 
 @Composable
 private fun LanguageSetting(
@@ -930,8 +962,8 @@ private fun LanguageSetting(
         onSelectedIndexChange = { index ->
             AppSettings.updateLanguage(AppSettings.Language.entries[index])
         },
-        modifier = MiuixDisplayRowHeight,
-        insideMargin = MiuixRowInsideMargin
+        modifier = PreferenceDisplayRowHeight,
+        insideMargin = PreferenceRowInsideMargin
     )
 }
 
@@ -954,31 +986,8 @@ private fun ColorModeSetting(
         onSelectedIndexChange = { index ->
             AppSettings.updateColorMode(AppSettings.ColorMode.entries[index])
         },
-        modifier = MiuixDisplayRowHeight,
-        insideMargin = MiuixRowInsideMargin
-    )
-}
-
-@Composable
-private fun RailPositionSetting(
-    labelColor: androidx.compose.ui.graphics.Color,
-    valueColor: androidx.compose.ui.graphics.Color
-) {
-    val localizedCtx = AppSettings.localizedContext(LocalContext.current)
-    val currentPosition = AppSettings.railPosition
-
-    SettingsDropdownPreference(
-        title = stringResource(R.string.rail_position),
-        items = listOf(
-            localizedCtx.getString(R.string.rail_left),
-            localizedCtx.getString(R.string.rail_right)
-        ),
-        selectedIndex = currentPosition.ordinal,
-        onSelectedIndexChange = { index ->
-            AppSettings.updateRailPosition(AppSettings.RailPosition.entries[index])
-        },
-        modifier = MiuixDisplayRowHeight,
-        insideMargin = MiuixRowInsideMargin
+        modifier = PreferenceDisplayRowHeight,
+        insideMargin = PreferenceRowInsideMargin
     )
 }
 
@@ -1000,8 +1009,8 @@ private fun ChartScaleModeSetting(
         onSelectedIndexChange = { index ->
             AppSettings.updateChartScaleMode(AppSettings.ChartScaleMode.entries[index])
         },
-        modifier = MiuixDisplayRowHeight,
-        insideMargin = MiuixRowInsideMargin
+        modifier = PreferenceDisplayRowHeight,
+        insideMargin = PreferenceRowInsideMargin
     )
 }
 
@@ -1042,15 +1051,15 @@ private fun ChartAxisSetting(
                 }
             }
         },
-        modifier = MiuixDisplayRowHeight,
-        insideMargin = MiuixRowInsideMargin
+        modifier = PreferenceDisplayRowHeight,
+        insideMargin = PreferenceRowInsideMargin
     )
 }
 
 /**
  * Whether the home screen shows the chart-tune quick button at all (the disc
  * beside the bottom bar / the rail's first circle). Same switch-row recipe as
- * the other boolean preferences: the whole line toggles, the MiuixSwitch on
+ * the other boolean preferences: the whole line toggles, the NexioUI switch on
  * the right mirrors the state.
  */
 @Composable
@@ -1073,20 +1082,45 @@ private fun ChartQuickToggleSetting(
             modifier = Modifier.width(130.dp),
             contentAlignment = Alignment.CenterEnd
         ) {
-            MiuixSwitch(
+            // NexioUI Switch: thumb stays white, the track reads the theme
+            // primary (the app's teal via the Nexio theme bridge) — same
+            // recipe the legacy switch had, with drag-to-toggle on top.
+            NexioSwitch(
                 checked = enabled,
                 onCheckedChange = { AppSettings.updateChartTuneButtonEnabled(it) },
-                colors = SwitchDefaults.switchColors(
-                    checkedThumbColor = androidx.compose.ui.graphics.Color.White,
-                    uncheckedThumbColor = androidx.compose.ui.graphics.Color.White,
-                    disabledCheckedThumbColor = androidx.compose.ui.graphics.Color.White,
-                    disabledUncheckedThumbColor = androidx.compose.ui.graphics.Color.White,
-                    checkedTrackColor = valueColor,
-                    uncheckedTrackColor = labelColor.copy(alpha = 0.3f)
-                )
             )
         }
     }
+}
+
+/**
+ * Which screen edge the tablet-landscape rail docks to. Flipping it plays the
+ * dock switch: the rail slides out through its edge, the content glides over,
+ * the rail slides in through the other edge (see MainActivity / RailDock).
+ */
+@Composable
+private fun RailSideSetting(
+    labelColor: androidx.compose.ui.graphics.Color,
+    valueColor: androidx.compose.ui.graphics.Color
+) {
+    SettingsDropdownPreference(
+        title = stringResource(R.string.settings_rail_side),
+        items = listOf(
+            stringResource(R.string.settings_rail_side_left),
+            stringResource(R.string.settings_rail_side_right)
+        ),
+        selectedIndex = if (AppSettings.railOnRight) 1 else 0,
+        // The dock switch only exists in the tablet landscape layout, but the
+        // choice persists across rotation — gate on the DEVICE class, not the
+        // current orientation, so a tablet in portrait can still edit it.
+        // A phone never has the rail at all: there the row stays greyed out.
+        enabled = isTabletDevice(),
+        onSelectedIndexChange = { index ->
+            AppSettings.updateRailOnRight(index == 1)
+        },
+        modifier = PreferenceDisplayRowHeight,
+        insideMargin = PreferenceRowInsideMargin
+    )
 }
 
 @Composable
@@ -1095,14 +1129,13 @@ private fun NotificationCard(
     valueColor: androidx.compose.ui.graphics.Color,
     permissionLauncher: androidx.activity.result.ActivityResultLauncher<String>
 ) {
-    val cardColor = AppColors.cardColor()
-    Card(
+    NexioCard(
         modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = cardColor)
+        colors = NexioCardDefaults.defaultColors(color = AppColors.cardColor()),
     ) {
         Column {
             NotificationSetting(labelColor, valueColor, permissionLauncher)
-            LiveSurfaceSetting(labelColor, valueColor)
+            NotificationStyleSetting(labelColor, valueColor)
             IslandSlotSetting(primary = true, labelColor = labelColor, valueColor = valueColor)
             IslandSlotSetting(primary = false, labelColor = labelColor, valueColor = valueColor)
             ChipMetricSetting(labelColor, valueColor)
@@ -1110,39 +1143,56 @@ private fun NotificationCard(
     }
 }
 
+/**
+ * The notification style dropdown: plain tray entry, HyperOS 超级岛, or
+ * Google Live Updates. When the picked style is one the device can't carry,
+ * a hint line appears under the row (the notification pipeline falls back
+ * to the plain template at runtime). Support probes are cached by the
+ * router, so the check is free after the first evaluation.
+ */
 @Composable
-private fun LiveSurfaceSetting(
+private fun NotificationStyleSetting(
     labelColor: androidx.compose.ui.graphics.Color,
     valueColor: androidx.compose.ui.graphics.Color
 ) {
-    val enabled = AppSettings.liveSurfaceEnabled
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(44.dp)
-            .clickable { AppSettings.updateLiveSurfaceEnabled(!enabled) }
-            .padding(horizontal = 16.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Text(stringResource(R.string.notification_live_surface), fontSize = 15.sp, color = labelColor)
-        Box(
-            modifier = Modifier.width(130.dp),
-            contentAlignment = Alignment.CenterEnd
-        ) {
-            MiuixSwitch(
-                checked = enabled,
-                onCheckedChange = { AppSettings.updateLiveSurfaceEnabled(it) },
-                colors = SwitchDefaults.switchColors(
-                    checkedThumbColor = androidx.compose.ui.graphics.Color.White,
-                    uncheckedThumbColor = androidx.compose.ui.graphics.Color.White,
-                    disabledCheckedThumbColor = androidx.compose.ui.graphics.Color.White,
-                    disabledUncheckedThumbColor = androidx.compose.ui.graphics.Color.White,
-                    checkedTrackColor = valueColor,
-                    uncheckedTrackColor = labelColor.copy(alpha = 0.3f)
-                )
-            )
-        }
+    val ctx = AppSettings.localizedContext(LocalContext.current)
+    val items = listOf(
+        ctx.getString(R.string.notification_style_plain),
+        ctx.getString(R.string.notification_style_island),
+        ctx.getString(R.string.notification_style_live_update)
+    )
+    SettingsDropdownPreference(
+        title = stringResource(R.string.notification_style),
+        items = items,
+        selectedIndex = AppSettings.notificationStyle.ordinal,
+        onSelectedIndexChange = { index ->
+            AppSettings.updateNotificationStyle(AppSettings.NotificationStyle.entries[index])
+        },
+        modifier = PreferenceDisplayRowHeight,
+        insideMargin = PreferenceRowInsideMargin
+    )
+
+    val style = AppSettings.notificationStyle
+    // Only the island option carries the unsupported hint: picking it on a
+    // device without the focus protocol silently falls back to plain and the
+    // user deserves a why. Live-update quietly falls back the same way, but
+    // its lack of support (old Android) isn't worth a permanent red line —
+    // the dropdown simply reads as a no-op until it does.
+    val unsupported = when (style) {
+        AppSettings.NotificationStyle.ISLAND ->
+            if (!LiveNotificationRouter.islandAvailable(ctx))
+                stringResource(R.string.island_unsupported_hint) else null
+        else -> null
+    }
+    if (unsupported != null) {
+        Text(
+            text = unsupported,
+            fontSize = 13.sp,
+            color = androidx.compose.material3.MaterialTheme.colorScheme.error,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 4.dp)
+        )
     }
 }
 
@@ -1189,8 +1239,8 @@ private fun IslandSlotSetting(
                 }
             }
         },
-        modifier = MiuixDisplayRowHeight,
-        insideMargin = MiuixRowInsideMargin
+        modifier = PreferenceDisplayRowHeight,
+        insideMargin = PreferenceRowInsideMargin
     )
 }
 
@@ -1214,8 +1264,8 @@ private fun ChipMetricSetting(
         onSelectedIndexChange = { index ->
             AppSettings.updateChipMetric(AppSettings.ChipMetric.entries[index])
         },
-        modifier = MiuixDisplayRowHeight,
-        insideMargin = MiuixRowInsideMargin
+        modifier = PreferenceDisplayRowHeight,
+        insideMargin = PreferenceRowInsideMargin
     )
 }
 
@@ -1262,17 +1312,9 @@ private fun NotificationSetting(
             modifier = Modifier.width(130.dp),
             contentAlignment = Alignment.CenterEnd
         ) {
-            MiuixSwitch(
+            NexioSwitch(
                 checked = enabled,
                 onCheckedChange = toggleNotification,
-                colors = SwitchDefaults.switchColors(
-                    checkedThumbColor = androidx.compose.ui.graphics.Color.White,
-                    uncheckedThumbColor = androidx.compose.ui.graphics.Color.White,
-                    disabledCheckedThumbColor = androidx.compose.ui.graphics.Color.White,
-                    disabledUncheckedThumbColor = androidx.compose.ui.graphics.Color.White,
-                    checkedTrackColor = valueColor,
-                    uncheckedTrackColor = labelColor.copy(alpha = 0.3f)
-                )
             )
         }
     }
@@ -1285,8 +1327,8 @@ private fun AutoConnectSetting(
 ) {
     val enabled = AppSettings.autoConnect
 
-    // miuix demo switch rows: the WHOLE line is the toggle target. Tapping
-    // the row flips the switch (the MiuixIndication highlight plays under
+    // preference-row switch rows: the WHOLE line is the toggle target. Tapping
+    // the row flips the switch (the PressRowIndication highlight plays under
     // the finger); tapping the switch itself still works — the switch
     // consumes its own tap, so the row handler never double-fires.
     Row(
@@ -1303,17 +1345,9 @@ private fun AutoConnectSetting(
             modifier = Modifier.width(130.dp),
             contentAlignment = Alignment.CenterEnd
         ) {
-            MiuixSwitch(
+            NexioSwitch(
                 checked = enabled,
                 onCheckedChange = { turnOn -> AppSettings.updateAutoConnect(turnOn) },
-                colors = SwitchDefaults.switchColors(
-                    checkedThumbColor = androidx.compose.ui.graphics.Color.White,
-                    uncheckedThumbColor = androidx.compose.ui.graphics.Color.White,
-                    disabledCheckedThumbColor = androidx.compose.ui.graphics.Color.White,
-                    disabledUncheckedThumbColor = androidx.compose.ui.graphics.Color.White,
-                    checkedTrackColor = valueColor,
-                    uncheckedTrackColor = labelColor.copy(alpha = 0.3f)
-                )
             )
         }
     }
@@ -1336,8 +1370,8 @@ private fun RecordingDurationLimitSetting(
         onSelectedIndexChange = { index ->
             AppSettings.updateRecordingDurationLimit(AppSettings.RECORDING_DURATION_OPTIONS[index])
         },
-        modifier = MiuixDisplayRowHeight,
-        insideMargin = MiuixRowInsideMargin
+        modifier = PreferenceDisplayRowHeight,
+        insideMargin = PreferenceRowInsideMargin
     )
 }
 
@@ -1367,8 +1401,8 @@ private fun RangeSetting(
             // not write AppSettings.range directly.
             onRangeChange(RangeMode.entries[index])
         },
-        modifier = MiuixDisplayRowHeight,
-        insideMargin = MiuixRowInsideMargin
+        modifier = PreferenceDisplayRowHeight,
+        insideMargin = PreferenceRowInsideMargin
     )
 }
 
@@ -1376,8 +1410,8 @@ private fun RangeSetting(
 fun CalibrationRow(label: String, value: Float, unit: String = "") {
     val labelColor = AppColors.buttonTextColor()
     val valueColor = AppColors.linkColor()
-    // Read-only readout, but styled like the miuix demo rows: pressable with
-    // the full-line MiuixIndication highlight; the empty onClick guarantees
+    // Read-only readout, but styled like the preference-row rows: pressable with
+    // the full-line PressRowIndication highlight; the empty onClick guarantees
     // releasing does nothing.
     Row(
         modifier = Modifier

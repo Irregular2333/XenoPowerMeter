@@ -3,6 +3,7 @@ package com.irregular.xenopowermeter.ui.about
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.annotation.ArrayRes
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -61,6 +62,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.irregular.xenopowermeter.R
+import com.haooz.nexioui.motion.SecondaryPageExitEasing
 import com.haooz.nexioui.card.Card as NexioCard
 import com.haooz.nexioui.card.CardDefaults as NexioCardDefaults
 import com.haooz.nexioui.interaction.InteractiveHighlight
@@ -106,7 +108,8 @@ private data class ChangelogRelease(
 
 /** Newest first — the newest card sits at the top of the page. */
 private val changelogReleases = listOf(
-    ChangelogRelease("3.0.0", "2026.12.8", R.array.changelog_3_0_0, isLatest = true),
+    ChangelogRelease("3.0.1", "2026.12.9", R.array.changelog_3_0_1, isLatest = true),
+    ChangelogRelease("3.0.0", "2026.12.8", R.array.changelog_3_0_0),
     ChangelogRelease("2.2.4", "2026.12.3", R.array.changelog_2_2_4),
     ChangelogRelease("2.2.3", "2026.11.29", R.array.changelog_2_2_3),
     ChangelogRelease("2.2.2", "2026.11.18", R.array.changelog_2_2_2),
@@ -153,7 +156,55 @@ private const val ParkShadowFadeStart = 0.85f
  * 440ms keeps the same shape but cuts the tail short.
  */
 private const val OpenDurationMillis = 440
-private const val CloseDurationMillis = 200
+private const val CloseDurationMillis = 320
+
+/**
+ * Departure curve — NexioUI's `SecondaryPageExitEasing`, the same one the
+ * schedule app's page transition leaves with: a soft lift-off that reads as
+ * the page being picked up rather than yanked, then a steady slide out. It
+ * replaces the plain default tween that used to drive every exit.
+ */
+private val CloseEasing: Easing = SecondaryPageExitEasing
+
+/** Gesture-committed exits shorter than this still read as responsive. */
+private const val MinExitSettleMillis = 100
+
+/**
+ * The remaining duration and easing to travel from [fromProgress] to 0 along
+ * the global exit curve, so an exit that starts mid-gesture (or mid-opening)
+ * picks up at the curve's current speed instead of restarting it — the
+ * schedule app's `settleOnGlobalCurve`, exit direction only.
+ */
+private fun exitSettle(fromProgress: Float): Pair<Int, Easing> {
+    val from = fromProgress.coerceIn(0f, 1f)
+    // The global exit progress is 1 - easing(u): at travel `from`, the curve's
+    // own input is where easing(u) = 1 - from.
+    val u0 = inverseEasingTime(CloseEasing, 1f - from)
+    val durationMillis = ((1f - u0) * CloseDurationMillis).toInt()
+        .coerceIn(MinExitSettleMillis, CloseDurationMillis)
+    val local = Easing { fraction ->
+        val u = u0 + (1f - u0) * fraction.coerceIn(0f, 1f)
+        // Map the remaining global curve back onto the 0..1 fraction the
+        // animator consumes: global goes from `from` down to 0.
+        val global = 1f - CloseEasing.transform(u)
+        ((from - global) / from.coerceAtLeast(1e-4f)).coerceIn(0f, 1f)
+    }
+    return durationMillis to local
+}
+
+/** Binary-search the curve input `u` where `easing(u) = progress`. */
+private fun inverseEasingTime(easing: Easing, progress: Float): Float {
+    val p = progress.coerceIn(0f, 1f)
+    if (p <= 0f) return 0f
+    if (p >= 1f) return 1f
+    var lo = 0f
+    var hi = 1f
+    repeat(18) {
+        val mid = (lo + hi) * 0.5f
+        if (easing.transform(mid) < p) lo = mid else hi = mid
+    }
+    return (lo + hi) * 0.5f
+}
 
 /**
  * Arrival curve, lifted from the schedule app's page transition: a Hermite
@@ -199,6 +250,9 @@ private const val TwoColumnWidthDp = 600
 @Composable
 fun ChangelogScreen(
     visible: Boolean,
+    // Travel progress hoisted one level up (see ChangelogHost): the main
+    // layer under this sheet reads the same value to slide aside in parallax.
+    reveal: Animatable<Float, AnimationVector1D>,
     onBack: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -232,7 +286,7 @@ fun ChangelogScreen(
     // gesture writes it down straight from the finger, and every other way out
     // (the back disc, a plain system back tap) animates it to 0 and only then
     // asks to be removed — so the page never pops out from under the gesture.
-    val reveal = remember { Animatable(0f) }
+    // The Animatable itself lives above this screen (parallax shares it).
     val scope = rememberCoroutineScope()
 
     // On a restore the page is already open: snap instead of replaying.
@@ -269,7 +323,11 @@ fun ChangelogScreen(
 
     fun close() {
         scope.launch {
-            reveal.animateTo(0f, tween(CloseDurationMillis))
+            // Pick up on the global exit curve from wherever the sheet
+            // currently sits: a dismissal while the entrance is still running
+            // continues at the curve's current speed instead of restarting.
+            val (durationMillis, easing) = exitSettle(reveal.value)
+            reveal.animateTo(0f, tween(durationMillis, easing = easing))
             onBack()
         }
     }
@@ -282,10 +340,12 @@ fun ChangelogScreen(
                 reveal.snapTo(1f - event.progress.coerceIn(0f, 1f))
             }
             // Committed: the finger already carried the page part of the way,
-            // so only the remainder is animated. A plain back tap arrives here
-            // with no events at all, which is why this is an animation rather
-            // than an immediate dismissal.
-            reveal.animateTo(0f, tween(CloseDurationMillis))
+            // so only the remainder is animated — on the global exit curve's
+            // remaining segment, so the hand-off is seamless. A plain back tap
+            // arrives here with no events at all (reveal still at 1), which is
+            // why this is an animation rather than an immediate dismissal.
+            val (durationMillis, easing) = exitSettle(reveal.value)
+            reveal.animateTo(0f, tween(durationMillis, easing = easing))
             onBack()
         } catch (cancelled: CancellationException) {
             // Abandoned: spring back to rest and let the gesture be undone.

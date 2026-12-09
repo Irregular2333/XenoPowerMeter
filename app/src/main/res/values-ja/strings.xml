@@ -110,6 +110,11 @@
     <string name="back">戻る</string>
 
     <!-- Changelog entries. One array per release, read by ChangelogScreen. -->
+    <string-array name="changelog_3_0_1">
+        <item>Nexio UIをバージョン0.1.6に更新</item>
+        <item>更新履歴ページを開く際の視覚効果を改善</item>
+        <item>アプリのトーストの視覚効果を改善</item>
+    </string-array>
     <string-array name="changelog_3_0_0">
         <item>Nexio UIコンポーネントライブラリを導入</item>
         <item>以前導入していた3つのコンポーネントライブラリを削除</item>

@@ -1,0 +1,122 @@
+# Changelog
+
+本项目的所有重要变更都会记录在这里。版本号遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/)。
+
+## [0.1.6] - 2026-12-08
+
+### 修复
+
+- 「打开即全屏」的底部弹层（`isAlwaysExpanded`）拖不下来，现在下拉就能关闭。
+- 形变下拉菜单向上展开时，二级菜单落点偏移、甚至贴到面板顶部：改为在面板本地坐标里测量行位置，缩放动画不再影响落点。
+- 下拉菜单收起后会挡住旁边按钮的点击（外壳多出的内边距把命中区撑大）：收起态只让按钮本身响应手势。
+
+> 本目录为 XenoPowerMeter 定制版：已对照工作区 `NexioUI-0.16` 的 0.1.6 源码完成同步，保留 `XENO_CUSTOMIZATIONS.md` 列出的应用适配。除以上三项修复，还同步了 `IconButton.contentAlpha` / `pressFrozen`，以及 `InteractiveHighlight` 的外部按压进度、冻结与恢复行为。
+
+## [0.1.5] - 2026-12-07
+
+### 新增
+
+- `rememberMorphTransition` 新增 `speed` 时长倍率：小面板可用大于 1 的值加快形变，默认 1 时行为不变。
+- 底部弹层支持柔光玻璃背景与渐进模糊顶栏（`liquidGlassBackdrop` / `sheetGlassLayer`）。
+
+### 调整
+
+- 底部弹层玻璃样式按材质档与深浅色缓存稳定实例，展开 / 滚动不再重录采样层；拖拽把手按压进度合并为单条动画，在测量期换算宽度。
+- 开关未选中轨道对比度降低；顶栏标题点击区垂直内边距改为 2dp。
+- 依赖 SoftGlass 升至 `0.1.6`：实时采样层外扩与面板矩形分开计算。
+
+### 修复
+
+- 原生输入框重新挂载后强制重排并同步样式。
+- 二级菜单上翻对齐并统一分界线与降级底色；弹窗内分段控件透出玻璃并修正阴影外圈。
+- 重写两套下拉菜单的重组与命中热点，补上滑选层级优先级与钳制行为的回归测试。
+- 底部弹层快速开关时，延迟任务不再把采样层挂到已关闭的弹层上。
+
+## [0.1.4] - 2026-12-06
+
+### 新增
+
+- `MorphDropdownMenu(expandUpward = true)`：触发器在屏幕底部时向上展开。锚点固定、单向生长，内容对齐 / 缩放锚点 / 展开位移 / 让开量全部按正向镜像，二级菜单同步支持。
+- `CollapsibleTopAppBar` 新增 `onTitleClick` 与 `titleTrailing`：标题可整体点击，右侧可挂指示图标。
+
+### 调整
+
+- `MorphDropdownMenu` 收起态的点击与拖动改由共享命中节点处理：不再截断同位置的下层兄弟，按下不消费，位移超 8dp 才放弃点击；按压高光与拉伸由它驱动。
+
+### 修复
+
+- `TabletNavigation` 侧栏条目点不动：侧栏从未把命中区间登记给面板手势，`containsMenu()` 恒为 false。
+
+## [0.1.3] - 2026-12-06
+
+### 新增
+
+- `MorphDropdownMenu`（按钮形变下拉菜单）：42dp 玻璃按钮形变为面板，内容为菜单项；支持可选二级菜单。
+- `OptionDropdownMenu`（选项下拉菜单）：设置项行 + 弹层，`DropdownItem.children` 非空即可展开二级。
+- 二级菜单统一行为：点可展开项在其上叠一层，首行为该项本身（箭头顺时针转 90°），分割线后为子项；返回键先收二级；菜单滑选可悬停展开二级并连续滑选。
+- `MorphDropdownMenu(baseStyle = ...)` 可替换玻璃基准样式，默认 `NexioGlassStyle`。
+- 滚动边缘 `scrollEdge` 修饰符与滚动边缘状态；越界状态收归 `SharedScrollBehavior.edge`，材质只读真实位移。
+- COUI 两遍可变半径高斯（`couigradientblur`）。
+- `IconButton` 内容槽重载，图标描述挂到点击节点；`TextButton` 支持 `fillColor` / `textColor`。
+- `NativeTextField` 支持焦点 / 键盘 / 密码，面板描边与设计稿对齐。
+- `scrollEndHaptic` 支持水平方向；形变时长对外导出，背景快照退场与之对齐。
+
+### 调整
+
+- 下拉条目 `summary` 字号 14sp、与标题间距 2dp。
+- 列表下拉菜单的二级路径整体重做：与形变菜单共用二级行、面板和动画状态；锚点改为浮点窗口坐标，消除闪烁、文字叠印与 1dp 偏移。
+- 二级交接改为单手势单高光，消除开合空帧与重影。
+- 底部弹窗：高度变化动画、标题间距、弹窗材质判据修正；内容采样层支持录制指纹与补充录制条件。
+- 顶栏渐进模糊收敛采样点数与最大半径。
+- 依赖 SoftGlass 升至 `0.1.5`；构建升至 Gradle 9.9.2、AGP 9.4.0；适配 Compose Multiplatform 1.12 的 Skiko `nativeCanvas` 与 `containerSize`。
+
+### 修复
+
+- Switch 点击释放时消费事件，避免与外层 clickable 同帧双触发。
+
+## [0.1.2] - 2026-11-24
+
+### 新增
+
+- Switch：移植 COUI 开关，反馈进度改用 COUI 弹簧，滑块阴影改为模糊绘制。
+- 平板导航：侧栏滑选遮罩接管选中态，顶栏胶囊支持拖动与快甩；切换图标改回设计稿自定义图标。
+- OverlayDialog：抽出 `overlayDialogBackdrop` 作为弹窗采样层的统一判定点。
+
+### 修复 / 调整
+
+- 液态玻璃档改用清透口径；弹窗圆角统一为 42dp。
+- TextField 底色改 `secondaryContainer`，对话框内用半透明叠加；小标题固定灰蓝色。
+- 底栏 / 下拉 / 平板侧栏点按高光统一默认 500px。
+- 源码注释精简为技术契约短句。
+- 依赖 SoftGlass 升至 `0.1.4`（清透口径 / `bodyDensity` 所需），CI 与 JitPack 统一走该版本。
+
+## [0.1.1] - 2026-11-19
+
+### 新增
+
+- Slider：`settleToKeyPoints` 锚点吸附模式，抬手、甩动、点按都直接落到最近锚点；手势与键盘逻辑拆成独立 Modifier。
+- 下拉菜单：重写弹层布局，接入预测性返回手势。
+
+### 修复
+
+- 下拉退场多留一帧，底部弹窗恢复非莫奈中性底色。
+- ArrowPreference 恢复箭头右侧间距。
+- Background 恢复调用方传入的 `presetOverride`。
+- 仓库更名为 NexioUI，iOS CI 改为拉取 SoftGlass 源码。
+
+## [0.1.0] - 2026-11-18
+
+首个公开版本。
+
+### 新增
+
+- Compose Multiplatform 控件库骨架：`commonMain` 一套源码，支持 Android、Desktop(JVM)、iOS。
+- 主题系统 `NexioTheme`：语义色板、文字样式、深色模式、动态取色。
+- 按压反馈：全库统一的 AGSL 按压高光 `InteractiveHighlight` 与整块淡色指示器 `NexioIndication`，不使用水波纹。
+- 液态玻璃：基于 softglass 的 backdrop 采样，提供按钮、底栏、对话框、底部弹窗等玻璃组件。
+- 滚动：弹簧回弹 `NexioOverscrollFactory`、滚动触感、嵌套滚动适配。
+- 控件：Card / Button / TextButton / IconButton / Checkbox / Switch / Slider / 分段控件 / 搜索栏 / 数字与日期选择 / 进度条等。
+- 弹层：`OverlayDialog`、`OverlayPopup`、`BlurBottomSheet`、下拉菜单，支持预测性返回手势。
+- 布局：`Scaffold`（含弹层宿主 `NexioPopupHost`）、顶栏、渐进模糊顶栏、底栏、平板导航。
+- 动效：弹簧动画、共享元素形变、弧形弯折、水波纹、背景特效。
+- 偏好设置项：Arrow / Checkbox / Switch Preference。

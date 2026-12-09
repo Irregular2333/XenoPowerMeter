@@ -110,6 +110,11 @@
     <string name="back">返回</string>
 
     <!-- Changelog entries. One array per release, read by ChangelogScreen. -->
+    <string-array name="changelog_3_0_1">
+        <item>更新Nexio UI至0.1.6版本</item>
+        <item>优化了进入更新日志页的视觉效果</item>
+        <item>优化了应用的Toast视觉效果</item>
+    </string-array>
     <string-array name="changelog_3_0_0">
         <item>引入Nexio UI组件库</item>
         <item>删除了过去引入的三个组件库</item>

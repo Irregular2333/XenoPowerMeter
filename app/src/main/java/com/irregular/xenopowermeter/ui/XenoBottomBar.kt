@@ -1,6 +1,12 @@
 package com.irregular.xenopowermeter.ui
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.background
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Settings
+import com.irregular.xenopowermeter.R
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -652,3 +658,16 @@ private fun computeDragTransform(
         translationY = minDim * tanh(translationDamping * offset.y / minDim),
     )
 }
+
+/**
+ * The three pages the floating bar (and the landscape rail) navigate between.
+ * Lives here because the bar is the only consumer that renders them; the
+ * pager host (MainActivity) maps them to its pages.
+ */
+sealed class Screen(val icon: ImageVector, @StringRes val labelRes: Int) {
+    data object Main : Screen(Icons.Default.Home, R.string.nav_home)
+    data object Settings : Screen(Icons.Default.Settings, R.string.nav_settings)
+    data object About : Screen(Icons.Default.Info, R.string.nav_about)
+}
+
+val bottomNavItems = listOf(Screen.Main, Screen.Settings, Screen.About)

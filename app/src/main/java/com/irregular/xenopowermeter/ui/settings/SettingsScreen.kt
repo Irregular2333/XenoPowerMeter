@@ -35,6 +35,7 @@ import com.irregular.xenopowermeter.AppSettings
 import com.irregular.xenopowermeter.R
 import com.irregular.xenopowermeter.data.model.RangeMode
 import com.irregular.xenopowermeter.notification.LiveNotificationRouter
+import com.irregular.xenopowermeter.platform.showToast
 
 import com.irregular.xenopowermeter.ui.BottomBarInset
 import com.irregular.xenopowermeter.ui.isTabletDevice
@@ -76,7 +77,6 @@ fun SettingsScreen(viewModel: WaveformViewModel) {
     val isConnected by viewModel.isConnected.collectAsState()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val snackbarHostState = remember { SnackbarHostState() }
     // Resolve resources in composition, then keep asynchronous permission and
     // export results in sync with hot language/configuration changes.
     val notificationEnableFailed by rememberUpdatedState(stringResource(R.string.notification_enable_failed))
@@ -98,9 +98,7 @@ fun SettingsScreen(viewModel: WaveformViewModel) {
         if (granted) {
             AppSettings.updateNotificationEnabled(true)
         } else {
-            scope.launch {
-                snackbarHostState.showSnackbar(notificationEnableFailed)
-            }
+            showToast(notificationEnableFailed)
         }
     }
 
@@ -159,7 +157,7 @@ fun SettingsScreen(viewModel: WaveformViewModel) {
                     // binder IPC) — not on the main thread below.
                     val directory = exportDirName(context, uri)
                     withContext(Dispatchers.Main) {
-                        snackbarHostState.showSnackbar(
+                        showToast(
                             String.format(Locale.getDefault(), exportBinSuccess, entryCount,
                                 directory.ifEmpty { exportDirectoryUnknown })
                         )
@@ -168,7 +166,7 @@ fun SettingsScreen(viewModel: WaveformViewModel) {
                     throw e
                 } catch (e: Exception) {
                     withContext(Dispatchers.Main) {
-                        snackbarHostState.showSnackbar(exportFailed)
+                        showToast(exportFailed)
                     }
                 }
             }
@@ -188,7 +186,7 @@ fun SettingsScreen(viewModel: WaveformViewModel) {
                     }
                     val directory = exportDirName(context, uri)
                     withContext(Dispatchers.Main) {
-                        snackbarHostState.showSnackbar(
+                        showToast(
                             String.format(Locale.getDefault(), exportCsvSuccess, entryCount,
                                 directory.ifEmpty { exportDirectoryUnknown })
                         )
@@ -197,18 +195,16 @@ fun SettingsScreen(viewModel: WaveformViewModel) {
                     throw e
                 } catch (e: Exception) {
                     withContext(Dispatchers.Main) {
-                        snackbarHostState.showSnackbar(exportFailed)
+                        showToast(exportFailed)
                     }
                 }
             }
         }
     }
 
-    // The rail-aware flags (gutters, snackbar side, bottom bands) follow the
-    // ORIENTATION; the two-column card arrangement follows the DEVICE — a
-    // tablet gets the two-column settings page in portrait too, where the
-    // container below still reserves the floating bottom bar.
-    val isLandscape = isTabletLandscape()
+    // The two-column card arrangement follows the DEVICE — a tablet gets the
+    // two-column settings page in portrait too, where the container below
+    // still reserves the floating bottom bar.
     val useTwoColumns = isTabletDevice()
     val settingsScrollState = rememberScrollState()
     // Flat card-colour recording layer for the three action buttons' glass.
@@ -239,7 +235,6 @@ fun SettingsScreen(viewModel: WaveformViewModel) {
                 entryCount = entryCount,
                 duration = duration,
                 scope = scope,
-                snackbarHostState = snackbarHostState,
                 context = context,
                 permissionLauncher = permissionLauncher,
                 saveBinLauncher = saveBinLauncher,
@@ -260,7 +255,6 @@ fun SettingsScreen(viewModel: WaveformViewModel) {
                 entryCount = entryCount,
                 duration = duration,
                 scope = scope,
-                snackbarHostState = snackbarHostState,
                 context = context,
                 permissionLauncher = permissionLauncher,
                 saveBinLauncher = saveBinLauncher,
@@ -268,23 +262,6 @@ fun SettingsScreen(viewModel: WaveformViewModel) {
                 generateFileName = ::generateFileName
             )
         }
-
-        // Keep the snackbar clear of the bar — above it in portrait, to the
-        // right of the rail in landscape.
-        val bottomBarZone = BottomBarInset
-            .asPaddingValues().calculateBottomPadding() + 60.dp
-        SnackbarHost(
-            hostState = snackbarHostState,
-            modifier = if (isLandscape) {
-                Modifier
-                    .align(Alignment.BottomStart)
-                    .padding(start = RailPageStart, end = RailPageEnd, bottom = 16.dp)
-            } else {
-                Modifier
-                    .align(Alignment.BottomCenter)
-                    .padding(bottom = bottomBarZone + 16.dp)
-            }
-        )
     }
 }
 
@@ -441,7 +418,6 @@ private fun PortraitSettingsLayout(
     entryCount: Int,
     duration: Double,
     scope: kotlinx.coroutines.CoroutineScope,
-    snackbarHostState: SnackbarHostState,
     context: android.content.Context,
     permissionLauncher: androidx.activity.result.ActivityResultLauncher<String>,
     saveBinLauncher: androidx.activity.result.ActivityResultLauncher<String>,
@@ -465,7 +441,7 @@ private fun PortraitSettingsLayout(
             ChartDisplayCard(cardTextColor, valueColor)
 
             DisplaySectionTitle(stringResource(R.string.data_record), Icons.Default.Usb)
-            DataRecordCard(cardTextColor, valueColor, settingsButtonColor, pillBackdrop, viewModel, recorder, entryCount, duration, scope, snackbarHostState, context, permissionLauncher, saveBinLauncher, saveCsvLauncher, generateFileName)
+            DataRecordCard(cardTextColor, valueColor, settingsButtonColor, pillBackdrop, viewModel, recorder, entryCount, duration, scope, context, permissionLauncher, saveBinLauncher, saveCsvLauncher, generateFileName)
 
             DisplaySectionTitle(stringResource(R.string.settings_notification), Icons.Default.Notifications)
             NotificationCard(cardTextColor, valueColor, permissionLauncher)
@@ -490,7 +466,6 @@ private fun TwoColumnSettingsLayout(
     entryCount: Int,
     duration: Double,
     scope: kotlinx.coroutines.CoroutineScope,
-    snackbarHostState: SnackbarHostState,
     context: android.content.Context,
     permissionLauncher: androidx.activity.result.ActivityResultLauncher<String>,
     saveBinLauncher: androidx.activity.result.ActivityResultLauncher<String>,
@@ -527,7 +502,7 @@ private fun TwoColumnSettingsLayout(
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 DisplaySectionTitle(stringResource(R.string.data_record), Icons.Default.Usb)
-                DataRecordCard(cardTextColor, valueColor, settingsButtonColor, pillBackdrop, viewModel, recorder, entryCount, duration, scope, snackbarHostState, context, permissionLauncher, saveBinLauncher, saveCsvLauncher, generateFileName)
+                DataRecordCard(cardTextColor, valueColor, settingsButtonColor, pillBackdrop, viewModel, recorder, entryCount, duration, scope, context, permissionLauncher, saveBinLauncher, saveCsvLauncher, generateFileName)
 
                 DisplaySectionTitle(stringResource(R.string.calibration), Icons.Default.Straighten)
                 CalibrationCard(settingsButtonColor, pillBackdrop, calibration, isConnected, viewModel)
@@ -627,7 +602,6 @@ private fun DataRecordCard(
     entryCount: Int,
     duration: Double,
     scope: kotlinx.coroutines.CoroutineScope,
-    snackbarHostState: SnackbarHostState,
     context: android.content.Context,
     permissionLauncher: androidx.activity.result.ActivityResultLauncher<String>,
     saveBinLauncher: androidx.activity.result.ActivityResultLauncher<String>,
@@ -703,7 +677,7 @@ private fun DataRecordCard(
                     GlassActionButton(
                         onClick = {
                             if (isRecording) {
-                                scope.launch { snackbarHostState.showSnackbar(exportNeedPause) }
+                                showToast(exportNeedPause)
                             } else {
                                 showExportMenu = true
                             }

@@ -72,6 +72,9 @@ import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.draw.drawWithContent
+import kotlin.math.roundToInt
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
@@ -97,6 +100,8 @@ import com.haooz.softglass.glass.CustomizeFill
 import com.irregular.xenopowermeter.AppSettings
 import com.irregular.xenopowermeter.AppSettings.ChartAxisMetric
 import com.irregular.xenopowermeter.AppSettings.ChartScaleMode
+import com.irregular.xenopowermeter.platform.initToast
+import com.irregular.xenopowermeter.platform.showToast
 import com.irregular.xenopowermeter.ui.BottomBarInset
 import com.irregular.xenopowermeter.ui.BottomBarHeight
 import com.irregular.xenopowermeter.ui.BottomBarLift
@@ -127,7 +132,7 @@ import com.haooz.nexioui.overlaydialog.OverlayDialog
 import com.irregular.xenopowermeter.ui.main.MainScreen
 import com.irregular.xenopowermeter.ui.about.AboutScreen
 import com.irregular.xenopowermeter.ui.about.ChangelogScreen
-import com.irregular.xenopowermeter.ui.navigation.bottomNavItems
+import com.irregular.xenopowermeter.ui.bottomNavItems
 import com.irregular.xenopowermeter.ui.settings.SettingsScreen
 import com.irregular.xenopowermeter.ui.theme.AppColors
 import com.irregular.xenopowermeter.ui.theme.AppNexioScaffold
@@ -178,6 +183,16 @@ class MainActivity : ComponentActivity() {
         }
         AppSettings.init(this)
         applyLocale()
+        // 全局提示条接线：applicationContext 避免 Toast 挂住 Activity 实例；
+        // 时长语义与系统一致（SHORT/LONG）。
+        initToast { message, long ->
+            android.widget.Toast.makeText(
+                applicationContext,
+                message,
+                if (long) android.widget.Toast.LENGTH_LONG
+                else android.widget.Toast.LENGTH_SHORT
+            ).show()
+        }
         enableEdgeToEdge()
         requestNotificationPermission()
         if (intent?.action == UsbManager.ACTION_USB_DEVICE_ATTACHED) {
@@ -258,6 +273,12 @@ fun XenoPowerApp(usbAttachEvents: MutableStateFlow<Boolean>) {
     // after the tap. [ChangelogHost] reads it instead, so only that tiny
     // composable invalidates.
     val showChangelog = rememberSaveable { mutableStateOf(false) }
+    // The release-notes sheet's travel progress (0 = parked off the right edge,
+    // 1 = at rest), owned by the sheet but hoisted one level up: the main layer
+    // below reads it in a layout modifier to slide aside in parallax while the
+    // sheet travels — schedule-style, one progress driving both layers. Only
+    // read inside layout/draw lambdas, so the animation never recomposes here.
+    val changelogReveal = remember { Animatable(0f) }
     // Back inside the release notes is handled by the page itself: it owns the
     // predictive-gesture progress, so a BackHandler here would steal the
     // gesture before the page could follow it.
@@ -269,11 +290,9 @@ fun XenoPowerApp(usbAttachEvents: MutableStateFlow<Boolean>) {
     val isRecording by viewModel.recorder.isRecording.collectAsState()
     val isConnected by viewModel.isConnected.collectAsState()
     val usbAttached by usbAttachEvents.collectAsState()
-    val snackbarHostState = remember { SnackbarHostState() }
-
     LaunchedEffect(viewModel) {
         viewModel.connectionEvents.collect { message ->
-            snackbarHostState.showSnackbar(message)
+            showToast(message)
         }
     }
 
@@ -449,6 +468,35 @@ fun XenoPowerApp(usbAttachEvents: MutableStateFlow<Boolean>) {
             if (!isLandscape) backgroundColor else Color.Unspecified,
     ) {
         Box(Modifier.fillMaxSize()) {
+        // The main layer — everything the release-notes sheet covers. The
+        // parallax and the covered skip-draw live HERE, on a wrapper around
+        // the main layer only: the sheet composes as a sibling further down,
+        // because on the shared parent the skip-draw also stopped drawing the
+        // sheet itself (a full white screen once it was fully open) and the
+        // slide shifted the sheet off the screen's left edge mid-transition.
+        Box(
+            Modifier
+                .fillMaxSize()
+                // The release-notes sheet pushes this whole layer aside in
+                // parallax (schedule's MainLayerTransition): 0.24 of the
+                // sheet's travel, opposite direction, place-stage only so the
+                // subtree is never re-measured mid-gesture. The glass recorder
+                // nodes live INSIDE this box, so they translate with their
+                // consumers and the sampling mapping stays aligned — the same
+                // reason the dock-switch glide must stay inside the pager's
+                // recorder. Fully covered (reveal = 1) the layer stops
+                // drawing, matching the sheet's opaque background.
+                .layout { measurable, constraints ->
+                    val placeable = measurable.measure(constraints)
+                    layout(placeable.width, placeable.height) {
+                        val dx =
+                            (-ChangelogParallax * changelogReveal.value * placeable.width)
+                                .roundToInt()
+                        placeable.place(dx, 0)
+                    }
+                }
+                .drawWithContent { if (changelogReveal.value < 1f) drawContent() }
+        ) {
         // Backing node for [chromeGlassBackdrop]: full-screen, draws nothing of
         // its own (the layer's onDraw paints the page colour), and sits behind
         // the pager so it is never visible.
@@ -1011,9 +1059,9 @@ fun XenoPowerApp(usbAttachEvents: MutableStateFlow<Boolean>) {
                 }
             }
 
-            // The chart-tune menu: NexioUI 0.1.5's MorphDropdownMenu, straight
+            // The chart-tune menu: NexioUI 0.1.6's MorphDropdownMenu, straight
             // from the locally built library (settings.gradle.kts swaps the
-            // JitPack artifact for ../NexioUI-0.1.5, which carries this
+            // JitPack artifact for ../NexioUI-0.1.6, which carries this
             // project's ballSize / triggerIconTint / colors additions — a
             // native 60dp ball needs no scale-compensation layers). Its ball IS
             // the trigger — collapsed it is the glass ball on the disc's old
@@ -1235,6 +1283,7 @@ fun XenoPowerApp(usbAttachEvents: MutableStateFlow<Boolean>) {
                 }
             }
         }
+        } // main-layer wrapper ends; the sheet below must stay outside it
 
         // Release notes page. Last child on purpose: it covers the pager and
         // the floating bar, so the detail page owns the whole window.
@@ -1244,25 +1293,9 @@ fun XenoPowerApp(usbAttachEvents: MutableStateFlow<Boolean>) {
         // are one continuous movement rather than two different animations.
         ChangelogHost(
             visible = showChangelog,
+            reveal = changelogReveal,
             warmWhenAboutShown = pagerState.currentPage == bottomNavItems.lastIndex,
             onClose = { showChangelog.value = false }
-        )
-
-        // Connection and recording results must remain visible on every page.
-        SnackbarHost(
-            hostState = snackbarHostState,
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .then(
-                    if (isLandscape) Modifier.padding(
-                        start = RailPageStart, end = RailPageEnd, bottom = 16.dp
-                    ) // Glide with the pages: same rigid dock-switch translation.
-                        .graphicsLayer {
-                            translationX = (RailDockSlide * RailDock.shift.value).toPx()
-                        }
-                    else Modifier.windowInsetsPadding(BottomBarInset)
-                        .padding(bottom = BottomBarHeight + BottomBarLift + 16.dp)
-                )
         )
     }
     }
@@ -1284,6 +1317,7 @@ fun XenoPowerApp(usbAttachEvents: MutableStateFlow<Boolean>) {
 @Composable
 private fun ChangelogHost(
     visible: State<Boolean>,
+    reveal: Animatable<Float, AnimationVector1D>,
     warmWhenAboutShown: Boolean,
     onClose: () -> Unit
 ) {
@@ -1300,9 +1334,19 @@ private fun ChangelogHost(
     }
 
     if (warmed || visible.value) {
-        ChangelogScreen(visible = visible.value, onBack = onClose)
+        ChangelogScreen(visible = visible.value, reveal = reveal, onBack = onClose)
     }
 }
+
+/**
+ * How far the main layer slides aside while the release-notes sheet travels
+ * over it, as a fraction of the sheet's own travel — lifted from the schedule
+ * app's page transition (`NAV_PARALLAX`). The sheet moves one-to-one with the
+ * gesture; the page it covers follows at a quarter of that speed, which is
+ * what makes the push read as two layers at different depths rather than one
+ * sheet sliding over a frozen screen.
+ */
+private const val ChangelogParallax = 0.24f
 
 /**
  * Fade of the portrait chart-tune disc — the same 250ms as the bar's slide

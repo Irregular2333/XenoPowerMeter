@@ -126,7 +126,7 @@
     <string name="version_info">Version Info</string>
     <string name="version_number">App Version</string>
     <string name="nexio_ui" translatable="false">Nexio UI</string>
-    <string name="nexio_ui_version" translatable="false">0.1.5-26.12.7</string>
+    <string name="nexio_ui_version" translatable="false">0.1.6-26.12.8</string>
     <string name="build_date">Build Date</string>
     <string name="changelog">Changelog</string>
     <string name="changelog_title">Changelog</string>
@@ -134,6 +134,11 @@
     <string name="back">Back</string>
 
     <!-- Changelog entries. One array per release, read by ChangelogScreen. -->
+    <string-array name="changelog_3_0_1">
+        <item>Updated Nexio UI to version 0.1.6</item>
+        <item>Improved the visual effect of entering the changelog page</item>
+        <item>Improved the app\'s toast visual effect</item>
+    </string-array>
     <string-array name="changelog_3_0_0">
         <item>Introduced the Nexio UI component library</item>
         <item>Removed the three component libraries used previously</item>

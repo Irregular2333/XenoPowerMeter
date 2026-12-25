@@ -37,8 +37,11 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalViewConfiguration
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Constraints
@@ -67,6 +70,8 @@ import com.haooz.softglass.glass.BrightLargeTone
 import com.haooz.softglass.glass.SOFT_GLASS_LIVE_SHADER
 import com.haooz.softglass.glass.applySoftGlassLive
 import com.haooz.softglass.shape.ContinuousCapsule
+import com.irregular.xenopowermeter.R
+import com.irregular.xenopowermeter.ui.theme.XenoTheme
 import kotlin.math.abs
 import kotlin.math.floor
 import kotlin.math.roundToInt
@@ -105,13 +110,14 @@ fun XenoRail(
     if (items.isEmpty()) return
 
     val isLightTheme = !NexioTheme.isDark
+    val themeColors = XenoTheme.colors
     val containerColor =
-        if (fillColor != Color.Unspecified) fillColor else railSurfaceColor(isLightTheme)
+        if (fillColor != Color.Unspecified) fillColor else themeColors.navigationSolidSurface
     val iconTint = if (iconColor != Color.Unspecified) iconColor
     else NexioTheme.colorScheme.onSurfaceContainer.copy(alpha = 0.8f)
     // 与底栏同款选中加深：浅色压黑 6%，深色提白 10%。
     val selectorColor =
-        if (isLightTheme) Color.Black.copy(alpha = 0.06f) else Color.White.copy(alpha = 0.10f)
+        themeColors.navigationSelector
     val us = LocalDensity.current
     val animationScope = rememberCoroutineScope()
     val hapticFeedback = LocalHapticFeedback.current
@@ -123,7 +129,7 @@ fun XenoRail(
         isDark = !isLightTheme,
         fill = CustomizeFill(
             if (fillColor != Color.Unspecified) fillColor
-            else if (isLightTheme) Color.White else Color(0xFF242424)
+            else themeColors.navigationGlassFill
         ),
         tone = BrightLargeTone,
     )
@@ -350,12 +356,20 @@ fun XenoRail(
                 } else {
                     iconTint.copy(alpha = 0.78f)
                 }
+                val selectLabel = stringResource(R.string.a11y_select_tab, item.label)
                 Column(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxWidth()
                         .clip(ContinuousCapsule())
-                        .semantics { role = Role.Tab },
+                        .semantics(mergeDescendants = true) {
+                            role = Role.Tab
+                            selected = index == currentIndex
+                            onClick(label = selectLabel) {
+                                onSelect(index)
+                                true
+                            }
+                        },
                     verticalArrangement = Arrangement.spacedBy(1.dp, Alignment.CenterVertically),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
@@ -378,14 +392,6 @@ fun XenoRail(
     }
 
 }
-
-@Composable
-private fun railSurfaceColor(isLight: Boolean): Color =
-    if (isLight) {
-        Color(0xFFFAFAFA).copy(alpha = NexioMaterial.solidSurfaceAlpha(0.5f))
-    } else {
-        Color(0xFF242424).copy(alpha = NexioMaterial.solidSurfaceAlpha(0.6f))
-    }
 
 /**
  * 选中胶囊的垂直版边界修饰符：位置/高度在 layout 期读 [CapsuleSelector]（把

@@ -23,8 +23,6 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.haooz.nexioui.interaction.InteractiveHighlight
 import com.haooz.nexioui.material.NexioMaterial
@@ -38,8 +36,8 @@ import com.haooz.softglass.glass.CustomizeFill
 import com.haooz.softglass.glass.SOFT_GLASS_LIVE_SHADER
 import com.haooz.softglass.glass.applySoftGlassLive
 import com.haooz.softglass.shape.ContinuousCapsule
-import com.irregular.xenopowermeter.ui.theme.AppColors
-import androidx.compose.material3.MaterialTheme
+import com.haooz.nexioui.theme.NexioTheme
+import com.irregular.xenopowermeter.ui.theme.XenoTheme
 
 /**
  * Settings-page sibling of the home screen's GlassPill: the same NexioUI
@@ -61,6 +59,7 @@ import androidx.compose.material3.MaterialTheme
 @Composable
 fun GlassActionButton(
     onClick: () -> Unit,
+    onClickLabel: String,
     tint: Color,
     backdrop: GlassBackdrop,
     modifier: Modifier = Modifier,
@@ -69,17 +68,18 @@ fun GlassActionButton(
 ) {
     val animationScope = rememberCoroutineScope()
     val haptic = LocalHapticFeedback.current
-    val isDark = AppColors.isDarkTheme()
+    val colors = XenoTheme.colors
+    val isDark = colors.isDark
     val surfaceTint = when {
         enabled -> tint
-        isDark -> lerp(tint, Color.Black, 0.25f)
+        isDark -> lerp(tint, colors.glassDisabledBlend, 0.25f)
         // Opaque on purpose: the glass fill treats the colour as paint and
         // drops its alpha, so a 12%-black tint would land as solid graphite.
         // Composite it over the page first — the same light gray the old
         // disabled container showed.
-        else -> MaterialTheme.colorScheme.onSurface
+        else -> NexioTheme.colorScheme.onSurface
             .copy(alpha = 0.12f)
-            .compositeOver(MaterialTheme.colorScheme.background)
+            .compositeOver(NexioTheme.colorScheme.background)
     }
     val isDarkState = rememberUpdatedState(isDark)
     val highlight = remember(animationScope) {
@@ -120,28 +120,29 @@ fun GlassActionButton(
     val onDrawSurface: DrawScope.() -> Unit = remember(surfaceTint, highlight) {
         {
             drawRect(surfaceTint)
-            drawRect(Color.Black.copy(alpha = 0.03f * highlight.pressProgress))
+            drawRect(colors.glassPressHighlight.copy(alpha = 0.03f * highlight.pressProgress))
         }
     }
-    val surface = remember(backdrop, shapeBlock, effects, effectsOn, onDrawSurface) {
-        Modifier.drawBackdrop(
-            backdrop = backdrop,
-            shadow = null,
-            shape = shapeBlock,
-            effects = effects,
-            onDrawSurface = if (effectsOn) null else onDrawSurface,
-            // Press-only growth rides the glass layer, so the button and its
-            // label deform as one piece. TextButton's `pressScaleDp = 2f`,
-            // spread over the short edge — no drag stretch on this variant.
-            layerBlock = {
-                val selfH = size.height.coerceAtLeast(1f)
-                val pressScale = 1f + 2.dp.toPx() / selfH *
-                    highlight.pressProgress.coerceAtLeast(0f)
-                scaleX = pressScale
-                scaleY = pressScale
-            },
-        )
-    }
+    // drawBackdrop is @Composable (reads composition locals, remembers its own
+    // tracker/binding internally) — Kotlin 2.5 forbids wrapping it in remember,
+    // so build it directly like the library's own components do.
+    val surface = Modifier.drawBackdrop(
+        backdrop = backdrop,
+        shadow = null,
+        shape = shapeBlock,
+        effects = effects,
+        onDrawSurface = if (effectsOn) null else onDrawSurface,
+        // Press-only growth rides the glass layer, so the button and its
+        // label deform as one piece. TextButton's `pressScaleDp = 2f`,
+        // spread over the short edge — no drag stretch on this variant.
+        layerBlock = {
+            val selfH = size.height.coerceAtLeast(1f)
+            val pressScale = 1f + 2.dp.toPx() / selfH *
+                highlight.pressProgress.coerceAtLeast(0f)
+            scaleX = pressScale
+            scaleY = pressScale
+        },
+    )
     val interactionSource = remember { MutableInteractionSource() }
     Box(
         modifier = modifier
@@ -159,11 +160,12 @@ fun GlassActionButton(
                 // old M3 buttons were full-bleed inside their slots, this must
                 // be too. Wrap-content here is what shrank the buttons.
                 .matchParentSize()
-                .semantics { role = Role.Button }
                 .clickable(
                     interactionSource = interactionSource,
                     indication = null,
                     enabled = enabled,
+                    onClickLabel = onClickLabel,
+                    role = Role.Button,
                     onClick = {
                         haptic.performHapticFeedback(HapticFeedbackType.Confirm)
                         onClick()

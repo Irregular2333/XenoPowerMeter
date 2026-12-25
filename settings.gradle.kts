@@ -34,10 +34,11 @@ dependencyResolutionManagement {
 rootProject.name = "XenoPowerMeter"
 include(":app")
 
-// NexioUI 0.1.6 使用仓库内自带的定制源码复合构建（保留菜单参数、二级菜单
-// 交互，以及弹窗补色、圆角和遮罩定制，详见 nexioui-0.1.6/XENO_CUSTOMIZATIONS.md）。
+// NexioUI 0.1.17 官方源码复合构建：0.1.6 时代的项目定制（菜单参数、二级菜单交互、
+// 弹窗补色、圆角、遮罩、离屏摘拦截、边缘糊带）已重新落库，详见库内 CHANGELOG 与
+// 本文件注释；iOS/wasm 目标已在库 gradle.properties 关闭。
 // 按 group:name 显式替换 JitPack 构件，SoftGlass 由新库传递引入（JitPack 坐标）。
-includeBuild("nexioui-0.1.6") {
+includeBuild("nexioui-0.1.17") {
     dependencySubstitution {
         substitute(module("com.github.HaoZai000.NexioUI:nexioui")).using(project(":nexioui"))
     }

@@ -52,8 +52,11 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalViewConfiguration
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
@@ -84,6 +87,7 @@ import com.haooz.softglass.glass.BrightLargeTone
 import com.haooz.softglass.glass.SOFT_GLASS_LIVE_SHADER
 import com.haooz.softglass.glass.applySoftGlassLive
 import com.haooz.softglass.shape.ContinuousCapsule
+import com.irregular.xenopowermeter.ui.theme.XenoTheme
 import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.cos
@@ -151,14 +155,15 @@ fun XenoBottomBar(
     if (items.isEmpty()) return
 
     val isLightTheme = !NexioTheme.isDark
+    val themeColors = XenoTheme.colors
     val containerColor =
-        if (fillColor != Color.Unspecified) fillColor else bottomBarSurfaceColor(isLightTheme)
+        if (fillColor != Color.Unspecified) fillColor else themeColors.navigationSolidSurface
     val iconTint = if (iconColor != Color.Unspecified) iconColor
     else NexioTheme.colorScheme.onSurfaceContainer.copy(alpha = 0.8f)
     // 选中页签的加深：浅色压黑 6%，深色提白 10%——迁移前底栏就是这个关系，
     // 库里选中胶囊是固定白色，选中反而更亮，方向相反。
     val selectorColor =
-        if (isLightTheme) Color.Black.copy(alpha = 0.06f) else Color.White.copy(alpha = 0.10f)
+        themeColors.navigationSelector
     val us = LocalDensity.current
     val animationScope = rememberCoroutineScope()
     val hapticFeedback = LocalHapticFeedback.current
@@ -170,7 +175,7 @@ fun XenoBottomBar(
         isDark = !isLightTheme,
         fill = CustomizeFill(
             if (fillColor != Color.Unspecified) fillColor
-            else if (isLightTheme) Color.White else Color(0xFF242424)
+            else themeColors.navigationGlassFill
         ),
         tone = BrightLargeTone,
     )
@@ -365,12 +370,20 @@ fun XenoBottomBar(
                     } else {
                         iconTint.copy(alpha = 0.78f)
                     }
+                    val selectLabel = stringResource(R.string.a11y_select_tab, item.label)
                     Column(
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxHeight()
                             .clip(ContinuousCapsule())
-                            .semantics { role = Role.Tab },
+                            .semantics(mergeDescendants = true) {
+                                role = Role.Tab
+                                selected = index == currentIndex
+                                onClick(label = selectLabel) {
+                                    onSelect(index)
+                                    true
+                                }
+                            },
                         verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
@@ -430,6 +443,7 @@ fun XenoBottomBar(
                         interactionSource = interactionSource,
                         indication = null,
                         role = Role.Button,
+                        onClickLabel = action.contentDescription,
                         onClick = {
                             hapticFeedback.performHapticFeedback(HapticFeedbackType.Confirm)
                             action.onClick()
@@ -447,11 +461,7 @@ fun XenoBottomBar(
                     imageVector = action.icon,
                     contentDescription = action.contentDescription,
                     modifier = Modifier.size(iconSize + 4.dp),
-                    tint = if (isLightTheme) {
-                        Color.Black.copy(alpha = 0.85f)
-                    } else {
-                        Color.White.copy(alpha = 0.85f)
-                    },
+                    tint = themeColors.navigationActionIcon,
                 )
             }
         }
@@ -564,14 +574,6 @@ fun XenoBottomBar(
         )
     }
 }
-
-@Composable
-private fun bottomBarSurfaceColor(isLight: Boolean): Color =
-    if (isLight) {
-        Color(0xFFFAFAFA).copy(alpha = NexioMaterial.solidSurfaceAlpha(0.5f))
-    } else {
-        Color(0xFF242424).copy(alpha = NexioMaterial.solidSurfaceAlpha(0.6f))
-    }
 
 
 /**

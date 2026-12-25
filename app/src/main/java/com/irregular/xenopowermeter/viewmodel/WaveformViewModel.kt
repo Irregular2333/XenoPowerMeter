@@ -4,6 +4,7 @@ import android.app.Application
 import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.irregular.xenopowermeter.AppSettings
 import com.irregular.xenopowermeter.R
 import com.irregular.xenopowermeter.data.model.Calibration
 import com.irregular.xenopowermeter.data.model.RangeMode
@@ -80,6 +81,8 @@ class WaveformViewModel(application: Application) : AndroidViewModel(application
     private val waveformStartupGate = WaveformStartupGate()
     // Reject an in-flight window extraction when clear/reconnect resets it.
     private var waveformRevision = 0L
+    // Reject an extraction started for a previous visible-window length.
+    private var visibleWindowRevision = 0L
     private var lastUpdateTimeMs = 0L
     private val updateIntervalMs = 250L
     private var lastValuePanelUpdateTimeMs = 0L
@@ -94,6 +97,7 @@ class WaveformViewModel(application: Application) : AndroidViewModel(application
     val visibleTimeMs: StateFlow<Long> = _visibleTimeMs.asStateFlow()
 
     private var isLandscape = false
+    private var landscapeChartWindow = AppSettings.ChartLandscapeWindow.SECONDS_8
 
     /**
      * False while the user is on Settings/About: waveform republishing
@@ -110,10 +114,16 @@ class WaveformViewModel(application: Application) : AndroidViewModel(application
         mainScreenVisible = visible
     }
 
-    fun setOrientation(landscape: Boolean) {
-        if (isLandscape != landscape) {
-            isLandscape = landscape
-            _visibleTimeMs.value = if (landscape) 8000L else 5000L
+    fun setOrientation(landscape: Boolean, landscapeWindow: AppSettings.ChartLandscapeWindow) {
+        if (isLandscape == landscape && landscapeChartWindow == landscapeWindow) return
+        isLandscape = landscape
+        landscapeChartWindow = landscapeWindow
+        val newVisibleTimeMs = if (landscape) landscapeWindow.durationMs else PORTRAIT_VISIBLE_TIME_MS
+        synchronized(bufferLock) {
+            if (_visibleTimeMs.value != newVisibleTimeMs) {
+                _visibleTimeMs.value = newVisibleTimeMs
+                visibleWindowRevision++
+            }
         }
     }
 
@@ -272,25 +282,7 @@ class WaveformViewModel(application: Application) : AndroidViewModel(application
 
                 if (mainVisible && now - lastUpdateTimeMs >= updateIntervalMs) {
                     lastUpdateTimeMs = now
-
-                    val revision = synchronized(bufferLock) {
-                        if (waveBuffer.count > 0) {
-                            val windowStart = waveBuffer.lastTimeMs() - _visibleTimeMs.value
-
-                            // The buffer is time-ordered — walk backwards from the
-                            // tail instead of scanning all 200k entries.
-                            waveBuffer.copyWindowNewestFirst(windowStart, windowScratch)
-                        } else {
-                            windowScratch.clear()
-                        }
-                        waveformRevision
-                    }
-                    windowScratch.reverse()
-
-                    val displayed = downsampleWaveform(windowScratch, 200)
-                    synchronized(bufferLock) {
-                        if (revision == waveformRevision) _waveformData.value = displayed
-                    }
+                    publishVisibleWaveform(windowScratch)
                 }
 
                 if (now - lastValuePanelUpdateTimeMs >= valuePanelUpdateIntervalMs) {
@@ -307,6 +299,21 @@ class WaveformViewModel(application: Application) : AndroidViewModel(application
                         updateLiveNotification()
                     }
                 }
+            }
+        }
+
+        // A window change (rotation or the large-screen duration preference)
+        // republishes from the already-recorded history immediately, even if
+        // the sample stream is paused or the meter is disconnected.
+        viewModelScope.launch(Dispatchers.Default) {
+            val resizeScratch = ArrayList<WaveformPoint>(81920)
+            var skipFirst = true
+            _visibleTimeMs.collect {
+                if (skipFirst) {
+                    skipFirst = false
+                    return@collect
+                }
+                publishVisibleWaveform(resizeScratch)
             }
         }
 
@@ -340,6 +347,33 @@ class WaveformViewModel(application: Application) : AndroidViewModel(application
         _waveformData.value = emptyList()
         lastUpdateTimeMs = 0L
         lastValuePanelUpdateTimeMs = 0L
+    }
+
+    /** Caller supplies a scratch list owned by its own thread/coroutine. */
+    private fun publishVisibleWaveform(scratch: MutableList<WaveformPoint>) {
+        val windowRevision: Long
+        val waveformRev: Long
+        synchronized(bufferLock) {
+            windowRevision = visibleWindowRevision
+            waveformRev = waveformRevision
+            if (waveBuffer.count > 0) {
+                val windowStart = waveBuffer.lastTimeMs() - _visibleTimeMs.value
+
+                // The buffer is time-ordered — walk backwards from the
+                // tail instead of scanning all 200k entries.
+                waveBuffer.copyWindowNewestFirst(windowStart, scratch)
+            } else {
+                scratch.clear()
+            }
+        }
+        scratch.reverse()
+
+        val displayed = downsampleWaveform(scratch, DISPLAY_POINT_BUDGET)
+        synchronized(bufferLock) {
+            if (waveformRevision == waveformRev && visibleWindowRevision == windowRevision) {
+                _waveformData.value = displayed
+            }
+        }
     }
 
     private fun appString(id: Int): String =
@@ -595,6 +629,8 @@ class WaveformViewModel(application: Application) : AndroidViewModel(application
         private const val AUTO_CONNECT_POLL_INTERVAL_MS = 500L
         // 20 s of waveform history at the firmware's 10 kHz sample rate.
         private const val WAVEFORM_BUFFER_SIZE = 200_000
+        private const val PORTRAIT_VISIBLE_TIME_MS = 5_000L
+        private const val DISPLAY_POINT_BUDGET = 200
     }
 }
 

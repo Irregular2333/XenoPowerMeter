@@ -12,12 +12,13 @@ import android.util.Log
  * Probes which "live surfaces" this device can carry for the real-time
  * measurement notification:
  *
- * 1. [islandAvailable] — Xiaomi HyperOS 超级岛 (OS3 focus-notification
- *    template), when the OS advertises the island feature and the app holds
- *    the focus notification permission. Detection per the Xiaomi developer
- *    docs: `persist.sys.feature.island` via SystemProperties reflection, the
- *    `notification_focus_protocol` Settings.System key (1=OS1, 2=OS2, 3=OS3
- *    island), and the `canShowFocus` content call for the permission.
+ * 1. [islandSupported] — Xiaomi HyperOS 超级岛 (OS3 focus-notification
+ *    template) capability advertised by the OS: `persist.sys.feature.island`
+ *    via SystemProperties reflection, or `notification_focus_protocol >= 3`
+ *    from Settings.System (1=OS1, 2=OS2, 3=OS3 island).
+ *    [islandAvailable] additionally requires the app's `canShowFocus` content
+ *    permission, checked separately so a supported device can still be
+ *    recognised before that permission is granted.
  * 2. [liveUpdateAvailable] — Google Live Updates (Android 16 QPR1+ promoted
  *    ongoing notification). Both the OS API and the user's per-app toggle
  *    must be on; OEMs ship the API on Android 16+/17 devices while the
@@ -51,18 +52,33 @@ object LiveNotificationRouter {
     }
 
     @Volatile
-    private var islandCache: Boolean? = null
+    private var islandSupportCache: Boolean? = null
+
+    @Volatile
+    private var islandPermissionCache: Boolean? = null
 
     @Volatile
     private var liveUpdateCache: Boolean? = null
 
-    /** Whether this device can carry the HyperOS 超级岛 surface. */
-    fun islandAvailable(context: Context): Boolean {
-        islandCache?.let { return it }
-        val available = detectIsland(context.applicationContext)
-        islandCache = available
-        Log.d(TAG, "island available = $available")
-        return available
+    /** Whether the installed ROM advertises the HyperOS 超级岛 capability. */
+    fun islandSupported(context: Context): Boolean {
+        islandSupportCache?.let { return it }
+        val supported = detectIslandSupport(context.applicationContext)
+        islandSupportCache = supported
+        Log.d(TAG, "island supported = $supported")
+        return supported
+    }
+
+    /** Whether this app is currently allowed to use the island focus surface. */
+    fun islandAvailable(context: Context): Boolean =
+        islandSupported(context) && hasCachedIslandPermission(context)
+
+    private fun hasCachedIslandPermission(context: Context): Boolean {
+        islandPermissionCache?.let { return it }
+        val granted = hasFocusPermission(context.applicationContext)
+        islandPermissionCache = granted
+        Log.d(TAG, "island focus permission = $granted")
+        return granted
     }
 
     /** Whether this device can carry the Google Live Updates surface. */
@@ -76,22 +92,19 @@ object LiveNotificationRouter {
 
     /** Re-run detection on the next probe call. */
     fun invalidate() {
-        islandCache = null
+        islandSupportCache = null
+        islandPermissionCache = null
         liveUpdateCache = null
     }
 
-    private fun detectIsland(context: Context): Boolean {
-        // Xiaomi island: OS must advertise it AND the app must hold the
-        // focus-notification permission, or the island silently drops the
-        // push. Permission check is a binder call — only made on island-
-        // capable builds.
+    private fun detectIslandSupport(context: Context): Boolean {
         val featureIsland = sysPropBoolean("persist.sys.feature.island", false)
         val focusProtocol = try {
             Settings.System.getInt(context.contentResolver, "notification_focus_protocol", 0)
         } catch (e: Exception) {
             0
         }
-        return (featureIsland || focusProtocol >= 3) && hasFocusPermission(context)
+        return featureIsland || focusProtocol >= 3
     }
 
     private fun detectLiveUpdate(context: Context): Boolean {

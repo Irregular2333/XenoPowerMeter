@@ -1,15 +1,12 @@
 package com.irregular.xenopowermeter.ui.about
 
-import android.app.Activity
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowForward
@@ -20,7 +17,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
@@ -29,33 +25,32 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.core.view.WindowCompat
-import androidx.core.view.WindowInsetsCompat
-import androidx.core.view.WindowInsetsControllerCompat
-import com.irregular.xenopowermeter.AppSettings
 import com.irregular.xenopowermeter.R
-import com.irregular.xenopowermeter.ui.BottomBarTopEdge
+import com.irregular.xenopowermeter.ui.bottomBarTopEdge
 import com.irregular.xenopowermeter.ui.BottomMeltOverhang
 import com.irregular.xenopowermeter.ui.bottomEdgeContentFade
 import com.irregular.xenopowermeter.ui.RailPageEnd
 import com.irregular.xenopowermeter.ui.RailPageStart
-import com.irregular.xenopowermeter.ui.RailPageStart
 import com.irregular.xenopowermeter.ui.isTabletDevice
 import com.irregular.xenopowermeter.ui.isTabletLandscape
-import com.irregular.xenopowermeter.ui.theme.AppColors
+import com.irregular.xenopowermeter.ui.theme.AppWindowInsets
+import com.irregular.xenopowermeter.ui.theme.XenoTheme
+import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.nexioui.card.Card as NexioCard
 import com.haooz.nexioui.card.CardDefaults as NexioCardDefaults
 import com.haooz.nexioui.progressiveblurtopbar.ProgressiveBlurBottomEdge
 import com.haooz.nexioui.progressiveblurtopbar.ProgressiveBlurTopEdge
 import com.haooz.softglass.backdrop.backdrops.layerBackdrop
 import com.haooz.softglass.backdrop.backdrops.rememberLayerBackdrop
+import com.haooz.softglass.shape.continuousClip
+import com.haooz.nexioui.text.NexioText
 import com.irregular.xenopowermeter.ui.ScrollPageTitle
 import com.irregular.xenopowermeter.ui.TopBarMaterialHeight
 import com.irregular.xenopowermeter.ui.TopBarSkirt
@@ -72,33 +67,17 @@ private val dimColorMatrix = ColorMatrix(
 )
 
 @Composable
-fun AboutScreen(onOpenChangelog: () -> Unit) {
+fun AboutScreen(
+    onOpenChangelog: () -> Unit,
+    onOpenDeveloperNote: () -> Unit,
+    appInsets: AppWindowInsets,
+) {
     val screenHeightDp = LocalConfiguration.current.screenHeightDp
     // Two-column arrangement follows the DEVICE, not the orientation: a tablet
     // gets the two-column About page in portrait too. The blur bands, gutters
     // and bottom-bar clearances inside AboutPage still key off orientation.
     val useTwoColumns = isTabletDevice()
-    val view = LocalView.current
     val context = LocalContext.current
-
-    val darkTheme = when (AppSettings.colorMode) {
-        AppSettings.ColorMode.SYSTEM -> isSystemInDarkTheme()
-        AppSettings.ColorMode.LIGHT -> false
-        AppSettings.ColorMode.DARK -> true
-    }
-
-    LaunchedEffect(Unit) {
-        val window = (view.context as Activity).window
-        window.statusBarColor = android.graphics.Color.TRANSPARENT
-        window.navigationBarColor = android.graphics.Color.TRANSPARENT
-        WindowCompat.setDecorFitsSystemWindows(window, false)
-        WindowInsetsControllerCompat(window, view).apply {
-            show(WindowInsetsCompat.Type.statusBars())
-            show(WindowInsetsCompat.Type.navigationBars())
-            isAppearanceLightStatusBars = !darkTheme
-            isAppearanceLightNavigationBars = !darkTheme
-        }
-    }
 
     val scrollState = rememberScrollState()
     val imageHeightDp = (screenHeightDp * 0.27f).dp
@@ -108,14 +87,18 @@ fun AboutScreen(onOpenChangelog: () -> Unit) {
             scrollState = scrollState,
             imageHeightDp = imageHeightDp,
             context = context,
-            onOpenChangelog = onOpenChangelog
+            appInsets = appInsets,
+            onOpenChangelog = onOpenChangelog,
+            onOpenDeveloperNote = onOpenDeveloperNote,
         )
     } else {
         PortraitAboutLayout(
             scrollState = scrollState,
             imageHeightDp = imageHeightDp,
             context = context,
-            onOpenChangelog = onOpenChangelog
+            appInsets = appInsets,
+            onOpenChangelog = onOpenChangelog,
+            onOpenDeveloperNote = onOpenDeveloperNote,
         )
     }
 }
@@ -133,6 +116,7 @@ fun AboutScreen(onOpenChangelog: () -> Unit) {
 private fun AboutPage(
     scrollState: androidx.compose.foundation.ScrollState,
     imageHeightDp: androidx.compose.ui.unit.Dp,
+    appInsets: AppWindowInsets,
     content: @Composable ColumnScope.() -> Unit
 ) {
     // Snapshot of the scrolling column alone (the image is not part of it), so
@@ -153,23 +137,25 @@ private fun AboutPage(
 
     // Same rest space as Settings: the last card stops right at the band's top
     // edge instead of sinking into it and staying blurred at full scroll.
-    val bottomRestSpace = if (isLandscape) 16.dp else BottomBarTopEdge + 8.dp
+    val bottomBarTopEdge = bottomBarTopEdge(appInsets)
+    val bottomRestSpace = if (isLandscape) 16.dp else bottomBarTopEdge + 8.dp
 
     Box(modifier = Modifier.fillMaxSize()) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .layerBackdrop(pageBackdrop)
+                .layerBackdrop(pageBackdrop, alwaysRecord = true)
                 // Opaque inside the recorded layer: the material above is a
                 // copy of this, and a transparent copy would let the sharp
                 // page show through and ghost.
-                .background(MaterialTheme.colorScheme.background)
+                .background(NexioTheme.colorScheme.background)
                 .then(
                     if (!isLandscape) {
                         Modifier.scrollEdgeContentFade(
                             progress = { topEdgeProgress.value },
                             headerHeight = imageHeightDp + topMaterialHeight + TopBarSkirt,
-                            headerTop = imageHeightDp
+                            headerTop = imageHeightDp,
+                            maskColor = XenoTheme.colors.scrollFadeMask,
                         )
                     } else {
                         Modifier
@@ -181,7 +167,8 @@ private fun AboutPage(
                 .then(
                     if (!isLandscape) {
                         Modifier.bottomEdgeContentFade(
-                            bandHeight = BottomBarTopEdge + BottomMeltOverhang
+                            bandHeight = bottomBarTopEdge + BottomMeltOverhang,
+                            maskColor = XenoTheme.colors.scrollFadeMask,
                         )
                     } else {
                         Modifier
@@ -208,7 +195,7 @@ private fun AboutPage(
             ProgressiveBlurBottomEdge(
                 backdrop = pageBackdrop,
                 modifier = Modifier.align(Alignment.BottomCenter),
-                bandHeight = BottomBarTopEdge + BottomMeltOverhang,
+                bandHeight = bottomBarTopEdge + BottomMeltOverhang,
                 maxBlur = 20.dp
             )
         }
@@ -232,7 +219,7 @@ private fun AboutPage(
             progress = topEdgeProgress,
             icon = Icons.Default.Info,
             label = stringResource(R.string.nav_about),
-            color = MaterialTheme.colorScheme.onBackground,
+            color = NexioTheme.colorScheme.onBackground,
             modifier = Modifier
                 .align(Alignment.TopStart)
                 .padding(
@@ -265,14 +252,16 @@ private fun PortraitAboutLayout(
     scrollState: androidx.compose.foundation.ScrollState,
     imageHeightDp: androidx.compose.ui.unit.Dp,
     context: android.content.Context,
-    onOpenChangelog: () -> Unit
+    appInsets: AppWindowInsets,
+    onOpenChangelog: () -> Unit,
+    onOpenDeveloperNote: () -> Unit,
 ) {
-    AboutPage(scrollState, imageHeightDp) {
+    AboutPage(scrollState, imageHeightDp, appInsets) {
         VersionInfoSection(onOpenChangelog)
 
         Spacer(modifier = Modifier.height(16.dp))
 
-        AuthorSection(context)
+        AuthorSection(context, onOpenDeveloperNote)
 
         Spacer(modifier = Modifier.height(16.dp))
 
@@ -285,9 +274,11 @@ private fun TwoColumnAboutLayout(
     scrollState: androidx.compose.foundation.ScrollState,
     imageHeightDp: androidx.compose.ui.unit.Dp,
     context: android.content.Context,
-    onOpenChangelog: () -> Unit
+    appInsets: AppWindowInsets,
+    onOpenChangelog: () -> Unit,
+    onOpenDeveloperNote: () -> Unit,
 ) {
-    AboutPage(scrollState, imageHeightDp) {
+    AboutPage(scrollState, imageHeightDp, appInsets) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -300,7 +291,7 @@ private fun TwoColumnAboutLayout(
                 VersionInfoCard(onOpenChangelog)
 
                 DisplaySectionTitle(stringResource(R.string.author_label), Icons.Default.Person)
-                AuthorCard(context)
+                AuthorCard(context, onOpenDeveloperNote)
             }
 
             Column(
@@ -322,15 +313,15 @@ private fun DisplaySectionTitle(title: String, icon: ImageVector) {
             contentDescription = null,
             // A touch softer than the title so the glyph reads as a tag, not
             // a second headline.
-            tint = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.75f),
+            tint = NexioTheme.colorScheme.onBackground.copy(alpha = 0.75f),
             modifier = Modifier.size(17.dp)
         )
         Spacer(Modifier.width(7.dp))
-        Text(
+        NexioText(
             text = title,
             fontSize = 18.sp,
             fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onBackground
+            color = NexioTheme.colorScheme.onBackground
         )
     }
 }
@@ -346,7 +337,7 @@ private fun AboutHeaderImage(imageHeightDp: androidx.compose.ui.unit.Dp, modifie
     ) {
         Image(
             painter = painterResource(id = R.drawable.about_background),
-            contentDescription = "About Background",
+            contentDescription = null,
             modifier = Modifier.fillMaxSize(),
             contentScale = ContentScale.Crop,
             colorFilter = ColorFilter.colorMatrix(dimColorMatrix)
@@ -360,25 +351,25 @@ private fun AboutHeaderImage(imageHeightDp: androidx.compose.ui.unit.Dp, modifie
         ) {
             Image(
                 painter = painterResource(id = R.drawable.about_app_icon),
-                contentDescription = "App Icon",
+                contentDescription = null,
                 modifier = Modifier
                     .size(90.dp)
-                    .clip(RoundedCornerShape(12.dp))
+                    .continuousClip(12.dp)
             )
 
             Spacer(modifier = Modifier.width(12.dp))
 
             Column {
-                Text(
+                NexioText(
                     text = "XenoPowerMeter",
-                    color = AppColors.linkColor(),
+                    color = XenoTheme.colors.accent,
                     fontSize = 24.sp,
                     fontWeight = FontWeight.Bold
                 )
                 Spacer(modifier = Modifier.height(6.dp))
-                Text(
+                NexioText(
                     text = stringResource(R.string.about_description),
-                    color = Color.White.copy(alpha = 0.9f),
+                    color = XenoTheme.colors.aboutOverlayText.copy(alpha = 0.9f),
                     fontSize = 13.sp,
                     // No fixed width cap: the blurb stays on one line whenever
                     // the available width allows it, and only wraps to the
@@ -389,7 +380,7 @@ private fun AboutHeaderImage(imageHeightDp: androidx.compose.ui.unit.Dp, modifie
                     lineHeight = 16.sp,
                     style = androidx.compose.ui.text.TextStyle(
                         shadow = Shadow(
-                            color = Color.Black.copy(alpha = 0.7f),
+                            color = XenoTheme.colors.aboutOverlayShadow.copy(alpha = 0.7f),
                             blurRadius = 4f
                         )
                     )
@@ -405,19 +396,16 @@ private fun AboutHeaderImage(imageHeightDp: androidx.compose.ui.unit.Dp, modifie
  * pass the same labelColor the settings rows use and the
  * rows here highlight exactly like the settings rows. The highlight covers
  * the full row — apply this BEFORE the row's horizontal content padding.
- * Info rows pass an empty onClick: highlight plays, nothing happens.
  */
-/**
- * Press highlight for the card rows: a plain [clickable], whose indication
- * comes from [androidx.compose.foundation.LocalIndication] — NexioTheme
- * supplies NexioIndication there, so the rows highlight exactly like the
- * NexioUI component rows. The highlight covers the full row — apply this
- * BEFORE the row's horizontal content padding. Info rows pass an empty
- * onClick: highlight plays, nothing happens.
- */
-@Composable
-private fun Modifier.pressableRow(onClick: () -> Unit): Modifier {
-    return clickable(onClick = onClick)
+private fun Modifier.pressableRow(
+    onClickLabel: String,
+    onClick: () -> Unit
+): Modifier {
+    return clickable(
+        role = Role.Button,
+        onClickLabel = onClickLabel,
+        onClick = onClick
+    )
 }
 
 @Composable
@@ -429,8 +417,9 @@ private fun VersionInfoSection(onOpenChangelog: () -> Unit) {
 
 @Composable
 private fun VersionInfoCard(onOpenChangelog: () -> Unit) {
-    val labelColor = AppColors.buttonTextColor()
-    val valueColor = AppColors.linkColor()
+    val colors = XenoTheme.colors
+    val labelColor = colors.buttonText
+    val valueColor = colors.accent
     val context = LocalContext.current
 
     // Version comes from the installed manifest; the build date is baked
@@ -451,7 +440,7 @@ private fun VersionInfoCard(onOpenChangelog: () -> Unit) {
 
     NexioCard(
         modifier = Modifier.fillMaxWidth(),
-        colors = NexioCardDefaults.defaultColors(color = AppColors.cardColor()),
+        colors = NexioCardDefaults.defaultColors(color = colors.card),
     ) {
         // Settings recipe: no card padding — rows span the full card width at
         // 44dp with the press highlight full-bleed (clipped to the card
@@ -461,48 +450,59 @@ private fun VersionInfoCard(onOpenChangelog: () -> Unit) {
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(44.dp)
-                    .pressableRow(onClick = {})
                     .padding(horizontal = 16.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(stringResource(R.string.version_number), fontSize = 15.sp, color = labelColor)
-                Text(versionName, fontSize = 15.sp, fontWeight = FontWeight.Medium, color = valueColor)
+                NexioText(stringResource(R.string.version_number), fontSize = 15.sp, color = labelColor)
+                NexioText(versionName, fontSize = 15.sp, fontWeight = FontWeight.Medium, color = valueColor)
             }
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(44.dp)
-                    .pressableRow(onClick = {})
                     .padding(horizontal = 16.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(stringResource(R.string.nexio_ui), fontSize = 15.sp, color = labelColor)
-                Text(stringResource(R.string.nexio_ui_version), fontSize = 15.sp, fontWeight = FontWeight.Medium, color = valueColor)
+                NexioText(stringResource(R.string.nexio_ui), fontSize = 15.sp, color = labelColor)
+                NexioText(stringResource(R.string.nexio_ui_version), fontSize = 15.sp, fontWeight = FontWeight.Medium, color = valueColor)
             }
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(44.dp)
-                    .pressableRow(onClick = {})
                     .padding(horizontal = 16.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(stringResource(R.string.build_date), fontSize = 15.sp, color = labelColor)
-                Text(buildDate, fontSize = 15.sp, fontWeight = FontWeight.Medium, color = valueColor)
+                NexioText(stringResource(R.string.softglass), fontSize = 15.sp, color = labelColor)
+                NexioText(stringResource(R.string.softglass_version), fontSize = 15.sp, fontWeight = FontWeight.Medium, color = valueColor)
             }
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(44.dp)
-                    .pressableRow(onClick = onOpenChangelog)
                     .padding(horizontal = 16.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(stringResource(R.string.changelog), fontSize = 15.sp, color = labelColor)
+                NexioText(stringResource(R.string.build_date), fontSize = 15.sp, color = labelColor)
+                NexioText(buildDate, fontSize = 15.sp, fontWeight = FontWeight.Medium, color = valueColor)
+            }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(44.dp)
+                    .pressableRow(
+                        onClickLabel = stringResource(R.string.a11y_open_changelog),
+                        onClick = onOpenChangelog
+                    )
+                    .padding(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                NexioText(stringResource(R.string.changelog), fontSize = 15.sp, color = labelColor)
                 Icon(
                     Icons.Default.ArrowForward,
                     contentDescription = null,
@@ -515,20 +515,27 @@ private fun VersionInfoCard(onOpenChangelog: () -> Unit) {
 }
 
 @Composable
-private fun AuthorSection(context: android.content.Context) {
+private fun AuthorSection(
+    context: android.content.Context,
+    onOpenDeveloperNote: () -> Unit,
+) {
     DisplaySectionTitle(stringResource(R.string.author_label), Icons.Default.Person)
     Spacer(modifier = Modifier.height(8.dp))
-    AuthorCard(context)
+    AuthorCard(context, onOpenDeveloperNote)
 }
 
 @Composable
-private fun AuthorCard(context: android.content.Context) {
-    val labelColor = AppColors.buttonTextColor()
-    val valueColor = AppColors.linkColor()
+private fun AuthorCard(
+    context: android.content.Context,
+    onOpenDeveloperNote: () -> Unit,
+) {
+    val colors = XenoTheme.colors
+    val labelColor = colors.buttonText
+    val valueColor = colors.accent
 
     NexioCard(
         modifier = Modifier.fillMaxWidth(),
-        colors = NexioCardDefaults.defaultColors(color = AppColors.cardColor()),
+        colors = NexioCardDefaults.defaultColors(color = colors.card),
     ) {
         // Same settings recipe: full-bleed 44dp pressable rows.
         Column {
@@ -536,19 +543,23 @@ private fun AuthorCard(context: android.content.Context) {
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(44.dp)
-                    .pressableRow(onClick = {})
+                    .pressableRow(
+                        onClickLabel = stringResource(R.string.a11y_open_developer_note),
+                        onClick = onOpenDeveloperNote
+                    )
                     .padding(horizontal = 16.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(stringResource(R.string.author_label), fontSize = 15.sp, color = labelColor)
-                Text("Irregular", fontSize = 15.sp, fontWeight = FontWeight.Medium, color = valueColor)
+                NexioText(stringResource(R.string.author_label), fontSize = 15.sp, color = labelColor)
+                NexioText("Irregular", fontSize = 15.sp, fontWeight = FontWeight.Medium, color = valueColor)
             }
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(44.dp)
                     .pressableRow(
+                        onClickLabel = stringResource(R.string.a11y_open_link),
                         onClick = {
                             context.startActivity(
                                 Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/Irregular2333/XenoPowerMeter"))
@@ -559,7 +570,7 @@ private fun AuthorCard(context: android.content.Context) {
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(stringResource(R.string.github), fontSize = 15.sp, color = labelColor)
+                NexioText(stringResource(R.string.github), fontSize = 15.sp, color = labelColor)
                 Icon(
                     Icons.Default.ArrowForward,
                     contentDescription = null,
@@ -580,12 +591,13 @@ private fun SpecialThanksSection(context: android.content.Context) {
 
 @Composable
 private fun SpecialThanksCard(context: android.content.Context) {
-    val labelColor = AppColors.buttonTextColor()
-    val valueColor = AppColors.linkColor()
+    val colors = XenoTheme.colors
+    val labelColor = colors.buttonText
+    val valueColor = colors.accent
 
     NexioCard(
         modifier = Modifier.fillMaxWidth(),
-        colors = NexioCardDefaults.defaultColors(color = AppColors.cardColor()),
+        colors = NexioCardDefaults.defaultColors(color = colors.card),
     ) {
         // Same settings recipe: full-bleed 44dp pressable rows.
         Column {
@@ -594,6 +606,7 @@ private fun SpecialThanksCard(context: android.content.Context) {
                     .fillMaxWidth()
                     .height(44.dp)
                     .pressableRow(
+                        onClickLabel = stringResource(R.string.a11y_open_link),
                         onClick = {
                             context.startActivity(
                                 Intent(Intent.ACTION_VIEW, Uri.parse("https://www.nintendo.com/zh-hans-hk/games/switch2/bas6a/index.html"))
@@ -604,8 +617,8 @@ private fun SpecialThanksCard(context: android.content.Context) {
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(stringResource(R.string.game), fontSize = 15.sp, color = labelColor)
-                Text(stringResource(R.string.game_xenoblade), fontSize = 15.sp, color = valueColor)
+                NexioText(stringResource(R.string.game), fontSize = 15.sp, color = labelColor)
+                NexioText(stringResource(R.string.game_xenoblade), fontSize = 15.sp, color = valueColor)
             }
             // Order: game, Nexio UI, Power-Pico, NexioSchedule, then the JRPG thanks.
             ThanksRow(label = stringResource(R.string.github), name = stringResource(R.string.nexio_ui), url = "https://github.com/HaoZai000/NexioUI", labelColor = labelColor, valueColor = valueColor)
@@ -615,13 +628,12 @@ private fun SpecialThanksCard(context: android.content.Context) {
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(44.dp)
-                    .pressableRow(onClick = {})
                     .padding(horizontal = 16.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(stringResource(R.string.and_also), fontSize = 15.sp, color = labelColor)
-                Text(stringResource(R.string.jrpg_thanks), fontSize = 15.sp, color = valueColor)
+                NexioText(stringResource(R.string.and_also), fontSize = 15.sp, color = labelColor)
+                NexioText(stringResource(R.string.jrpg_thanks), fontSize = 15.sp, color = valueColor)
             }
         }
     }
@@ -644,6 +656,7 @@ private fun ThanksRow(
             .fillMaxWidth()
             .height(44.dp)
             .pressableRow(
+                onClickLabel = stringResource(R.string.a11y_open_link),
                 onClick = {
                     context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
                 }
@@ -652,7 +665,7 @@ private fun ThanksRow(
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(label, fontSize = 15.sp, color = labelColor)
-        Text(name, fontSize = 15.sp, color = valueColor)
+        NexioText(label, fontSize = 15.sp, color = labelColor)
+        NexioText(name, fontSize = 15.sp, color = valueColor)
     }
 }

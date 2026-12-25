@@ -55,6 +55,11 @@
     <string name="chart_tune">图表设置</string>
     <string name="chart_scale_auto">自动</string>
     <string name="chart_scale_full_range">全量程</string>
+    <string name="chart_landscape_window">显示时长</string>
+    <string name="chart_landscape_window_setting">大屏模式显示时长</string>
+    <string name="chart_landscape_window_8s">8 秒</string>
+    <string name="chart_landscape_window_12s">12 秒</string>
+    <string name="chart_landscape_window_16s">16 秒</string>
     <string name="chart_axis_left">图表左轴</string>
     <string name="chart_axis_right">图表右轴</string>
     <string name="chart_axis_none">不显示</string>
@@ -108,8 +113,26 @@
     <string name="changelog_title">更新日志</string>
     <string name="changelog_version_format">Version %1$s</string>
     <string name="back">返回</string>
+    <string name="a11y_open_link">打开链接</string>
+    <string name="a11y_open_changelog">打开更新日志</string>
+    <string name="developer_note">来自开发者的碎碎念</string>
+    <string name="a11y_open_developer_note">打开来自开发者的碎碎念</string>
+    <string name="a11y_change_option">更改%1$s</string>
+    <string name="a11y_toggle_option">切换%1$s</string>
+    <string name="a11y_select_tab">切换到%1$s</string>
 
     <!-- Changelog entries. One array per release, read by ChangelogScreen. -->
+    <string-array name="changelog_3_0_2">
+        <item>更新Nexio UI至0.1.17版本</item>
+        <item>新增大屏模式下支持切换显示时长</item>
+        <item>新增了一些开发者想说的话</item>
+        <item>新增引入玻璃材质的预渲染机制</item>
+        <item>优化了App的显示效果以及流畅度</item>
+        <item>优化了快捷按钮的显示效果</item>
+        <item>优化了页面切换时的手感</item>
+        <item>优化了选择通知类型的判断逻辑</item>
+        <item>修复了偶现默认语言识别错误的问题</item>
+    </string-array>
     <string-array name="changelog_3_0_1">
         <item>更新Nexio UI至0.1.6版本</item>
         <item>优化了进入更新日志页的视觉效果</item>

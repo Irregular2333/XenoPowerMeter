@@ -26,8 +26,8 @@ android {
         // SoftGlass 玻璃 shader 需要 Android 13+，升级前为 24
         minSdk = 33
         targetSdk = 36
-        versionCode = 3000001
-        versionName = "3.0.1"
+        versionCode = 3000002
+        versionName = "3.0.2"
 
         // Bake the build date into the APK at compile time (zip entry
         // timestamps are normalized by the toolchain, so the About page
@@ -83,9 +83,9 @@ dependencies {
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.material:material-icons-extended")
     // NexioUI：主 UI 组件库（Card/Switch/下拉弹层/底栏/侧栏/越界滚动），SoftGlass 随传递引入
-    // 0.1.6 坐标由 settings.gradle.kts 的 ../NexioUI-0.1.6 本地源码替换，
-    // 完整同步上游 0.1.6，保留本项目的菜单扩展和弹窗定制；传递依赖 SoftGlass 0.1.6。
-    implementation("com.github.HaoZai000.NexioUI:nexioui:0.1.6")
+    // 0.1.17 坐标由 settings.gradle.kts 的 nexioui-0.1.17 本地源码替换；
+    // 0.1.6 定制（菜单参数/二级交互/弹窗补色/圆角/遮罩/离屏摘拦截/边缘糊带）已重落库；传递依赖 SoftGlass 0.1.12。
+    implementation("com.github.HaoZai000.NexioUI:nexioui:0.1.17")
 
     // Activity & ViewModel
     implementation("androidx.activity:activity-compose:1.13.0")

@@ -55,6 +55,11 @@
     <string name="chart_tune">Chart Settings</string>
     <string name="chart_scale_auto">Auto</string>
     <string name="chart_scale_full_range">Full Range</string>
+    <string name="chart_landscape_window">Display Duration</string>
+    <string name="chart_landscape_window_setting">Large Screen Display Duration</string>
+    <string name="chart_landscape_window_8s">8 sec</string>
+    <string name="chart_landscape_window_12s">12 sec</string>
+    <string name="chart_landscape_window_16s">16 sec</string>
     <string name="chart_axis_left">Chart left axis</string>
     <string name="chart_axis_right">Chart right axis</string>
     <string name="chart_axis_none">Hidden</string>
@@ -126,14 +131,34 @@
     <string name="version_info">Version Info</string>
     <string name="version_number">App Version</string>
     <string name="nexio_ui" translatable="false">Nexio UI</string>
-    <string name="nexio_ui_version" translatable="false">0.1.6-26.12.8</string>
+    <string name="nexio_ui_version" translatable="false">0.1.17-26.12.24</string>
+    <string name="softglass" translatable="false">SoftGlass</string>
+    <string name="softglass_version" translatable="false">0.1.12-26.12.22</string>
     <string name="build_date">Build Date</string>
     <string name="changelog">Changelog</string>
     <string name="changelog_title">Changelog</string>
     <string name="changelog_version_format">Version %1$s</string>
     <string name="back">Back</string>
+    <string name="a11y_open_link">Open link</string>
+    <string name="a11y_open_changelog">Open changelog</string>
+    <string name="developer_note">Developer\'s Ramblings</string>
+    <string name="a11y_open_developer_note">Open developer\'s ramblings</string>
+    <string name="a11y_change_option">Change %1$s</string>
+    <string name="a11y_toggle_option">Toggle %1$s</string>
+    <string name="a11y_select_tab">Switch to %1$s</string>
 
     <!-- Changelog entries. One array per release, read by ChangelogScreen. -->
+    <string-array name="changelog_3_0_2">
+        <item>Updated Nexio UI to version 0.1.17</item>
+        <item>Added support for switching the display duration in large-screen mode</item>
+        <item>Added a few words from the developer</item>
+        <item>Introduced a glass material pre-rendering mechanism</item>
+        <item>Improved the app\'s visual presentation and smoothness</item>
+        <item>Improved the visual presentation of quick buttons</item>
+        <item>Improved the feel of page transitions</item>
+        <item>Improved the notification type selection logic</item>
+        <item>Fixed a bug where the default language was occasionally misidentified</item>
+    </string-array>
     <string-array name="changelog_3_0_1">
         <item>Updated Nexio UI to version 0.1.6</item>
         <item>Improved the visual effect of entering the changelog page</item>

@@ -1,37 +1,23 @@
 package com.irregular.xenopowermeter.ui
 
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.calculateEndPadding
-import androidx.compose.foundation.layout.calculateStartPadding
-import androidx.compose.foundation.layout.displayCutout
-import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.foundation.layout.only
-import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.layout.union
 import androidx.compose.animation.core.Animatable
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 import com.irregular.xenopowermeter.AppSettings
+import com.irregular.xenopowermeter.ui.theme.AppWindowInsets
 
 /**
  * Single source of truth for the bottom inset the floating bar is anchored to.
  *
- * Do not use [androidx.compose.foundation.layout.WindowInsets.safeContent] here:
- * it unions `safeGestures`, whose `mandatorySystemGestures` region is the whole
- * swipe-up area rather than the visible navigation bar. On gesture navigation
- * that is roughly twice the bar's height (32dp vs 16dp on the test device), so
- * the pill floated 36dp above the screen edge with a visible gap underneath.
- *
- * `navigationBars` is what Material's own bottom bars use. `displayCutout` is
- * unioned in so a bottom cutout still pushes the bar clear of it.
+ * The value comes from the root NexioScaffold's returned padding, which already
+ * combines `navigationBars` with `displayCutout`. Pages and floating chrome
+ * consume that single value instead of querying platform insets independently.
  *
  * The fixed 8dp inset is a FLOOR: union takes the max, so 3-button (~48dp) and
  * gesture (~24dp) navigation follow the system unchanged, but a device with
@@ -39,15 +25,12 @@ import com.irregular.xenopowermeter.AppSettings
  * fixed distance off the physical edge instead of sitting flush against it.
  *
  * Every bottom-anchored measurement (bar placement, the space reserved under
- * page 0, the last-row rest space on both scrollable pages) must read this one
- * value — mixing it with `safeContent` makes the bar and the content padding
- * drift apart by the gesture strip's height.
+ * page 0, the last-row rest space on both scrollable pages) reads this value.
  */
-internal val BottomBarInset: WindowInsets
-    @Composable get() = WindowInsets.navigationBars
-        .union(WindowInsets.displayCutout)
-        .union(WindowInsets(0.dp, 0.dp, 0.dp, 8.dp))
-        .only(WindowInsetsSides.Bottom)
+internal fun bottomBarInset(insets: AppWindowInsets): WindowInsets =
+    WindowInsets(
+        bottom = maxOf(insets.bottom, 8.dp)
+    )
 
 /**
  * Height of the floating pill itself.
@@ -66,8 +49,8 @@ internal val BottomBarLift: Dp = 1.dp
  * from here instead of hard-coding a dp value, so a device with a different
  * gesture inset still matches.
  */
-internal val BottomBarTopEdge: Dp
-    @Composable get() = BottomBarInset.asPaddingValues().calculateBottomPadding() +
+internal fun bottomBarTopEdge(insets: AppWindowInsets): Dp =
+    maxOf(insets.bottom, 8.dp) +
         BottomBarLift + BottomBarHeight
 
 /**
@@ -77,9 +60,6 @@ internal val BottomBarTopEdge: Dp
  * defocus over the pill's crown.
  */
 internal val BottomMeltOverhang: Dp = 16.dp
-
-/** Length of one leg (exit or enter) of the rail's dock switch, in milliseconds. */
-internal const val RailDockLegMs = 300
 
 /**
  * Landscape only: the strip at the top of the window the panel must not treat
@@ -94,8 +74,10 @@ internal const val RailDockLegMs = 300
  * bar first makes the centring literal: equal air above and below, measured
  * from the top of the visible canvas.
  */
-internal val RailTopInset: WindowInsets
-    @Composable get() = WindowInsets.statusBars.only(WindowInsetsSides.Top)
+internal fun railTopInset(insets: AppWindowInsets): WindowInsets =
+    WindowInsets(
+        top = insets.top
+    )
 
 /** Width of the rail: the pill's height, standing up. */
 internal val RailThickness: Dp = BottomBarHeight

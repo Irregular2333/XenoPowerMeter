@@ -1,11 +1,16 @@
 package com.irregular.xenopowermeter
 
+import android.app.LocaleManager
 import android.content.Context
 import android.content.SharedPreferences
+import android.content.res.Resources
+import android.os.LocaleList
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.irregular.xenopowermeter.data.model.RangeMode
+import com.irregular.xenopowermeter.notification.LiveNotificationRouter
+import java.util.Locale
 
 object AppSettings {
     private const val PREF_NAME = "app_settings"
@@ -25,6 +30,7 @@ object AppSettings {
     private const val KEY_CHART_SCALE_MODE = "chart_scale_mode"
     private const val KEY_CHART_AXIS_LEFT = "chart_axis_left_name"
     private const val KEY_CHART_AXIS_RIGHT = "chart_axis_right_name"
+    private const val KEY_CHART_LANDSCAPE_WINDOW = "chart_landscape_window_name"
     private const val KEY_RECORDING_DURATION_LIMIT = "recording_duration_limit"
     private const val KEY_CHART_TUNE_BUTTON_ENABLED = "chart_tune_button_enabled"
     private const val KEY_RAIL_ON_RIGHT = "rail_on_right"
@@ -32,6 +38,13 @@ object AppSettings {
     enum class Language { SYSTEM, CHINESE, ENGLISH, JAPANESE }
     enum class ColorMode { SYSTEM, LIGHT, DARK }
     enum class ChartScaleMode { AUTO, FULL_RANGE }
+
+    /** Visible waveform window in the tablet landscape ("large screen") layout. */
+    enum class ChartLandscapeWindow(val durationMs: Long) {
+        SECONDS_8(8_000L),
+        SECONDS_12(12_000L),
+        SECONDS_16(16_000L),
+    }
 
     /** Metrics selectable for the island/live-notification display slots. */
     enum class NotificationMetric { VOLTAGE, CURRENT, POWER, DURATION }
@@ -56,6 +69,7 @@ object AppSettings {
 
     val RECORDING_DURATION_OPTIONS = listOf(1, 5, 10, 15, 20, 25, 30)
 
+    private var appContext: Context? = null
     private var prefs: SharedPreferences? = null
     private var initialized = false
 
@@ -83,6 +97,8 @@ object AppSettings {
         private set
     var chartAxisRight by mutableStateOf(ChartAxisMetric.CURRENT)
         private set
+    var chartLandscapeWindow by mutableStateOf(ChartLandscapeWindow.SECONDS_8)
+        private set
     var recordingDurationLimitMin by mutableStateOf(5)
         private set
     /** Whether the home screen shows the chart-tune quick button at all. */
@@ -99,11 +115,12 @@ object AppSettings {
     fun init(context: Context) {
         if (initialized) return
         initialized = true
+        appContext = context.applicationContext
         prefs = context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
         language = loadEnum(KEY_LANGUAGE, KEY_LANGUAGE_LEGACY, Language.entries, Language.SYSTEM)
         colorMode = loadEnum(KEY_COLOR_MODE, KEY_COLOR_MODE_LEGACY, ColorMode.entries, ColorMode.SYSTEM)
         notificationEnabled = prefs?.getBoolean(KEY_NOTIFICATION_ENABLED, true) ?: true
-        notificationStyle = loadNotificationStyle()
+        notificationStyle = loadNotificationStyle(context)
         islandSlotFirst = loadEnum(KEY_ISLAND_SLOT_FIRST, "", NotificationMetric.entries, NotificationMetric.VOLTAGE)
         islandSlotSecond = loadEnum(KEY_ISLAND_SLOT_SECOND, "", NotificationMetric.entries, NotificationMetric.CURRENT)
         // The two island slots must always differ; fall back rather than showing one metric twice.
@@ -117,6 +134,12 @@ object AppSettings {
         chartScaleMode = loadEnum(KEY_CHART_SCALE_MODE, KEY_CHART_SCALE_MODE, ChartScaleMode.entries, ChartScaleMode.AUTO)
         chartAxisLeft = loadEnum(KEY_CHART_AXIS_LEFT, "", ChartAxisMetric.entries, ChartAxisMetric.VOLTAGE)
         chartAxisRight = loadEnum(KEY_CHART_AXIS_RIGHT, "", ChartAxisMetric.entries, ChartAxisMetric.CURRENT)
+        chartLandscapeWindow = loadEnum(
+            KEY_CHART_LANDSCAPE_WINDOW,
+            "",
+            ChartLandscapeWindow.entries,
+            ChartLandscapeWindow.SECONDS_8
+        )
         // Corrupt prefs are the only way both axes end up NONE (the picker
         // never offers it); reset to the classic layout rather than a blank chart.
         if (chartAxisLeft == ChartAxisMetric.NONE && chartAxisRight == ChartAxisMetric.NONE) {
@@ -141,15 +164,20 @@ object AppSettings {
     /**
      * Context override carrying the in-app language, used for hot language
      * switching: string lookups resolve immediately without recreating the
-     * activity. SYSTEM uses the device locale directly so it is not trapped
-     * by an AppCompat locale applied earlier in this process.
+     * activity.
+     *
+     * SYSTEM must read [android.app.LocaleManager.getSystemLocales] (the
+     * device-level locales): once a launch applied a per-app locale through
+     * LocaleManager.applicationLocales, Resources.getSystem()'s configuration
+     * carries that override too, so switching back to SYSTEM would keep
+     * resolving the stale in-app language until the next cold start.
      */
     fun localizedContext(base: Context): Context {
         val locales = when (language) {
-            Language.SYSTEM -> android.content.res.Resources.getSystem().configuration.locales
-            Language.CHINESE -> android.os.LocaleList(java.util.Locale.SIMPLIFIED_CHINESE)
-            Language.ENGLISH -> android.os.LocaleList(java.util.Locale.ENGLISH)
-            Language.JAPANESE -> android.os.LocaleList(java.util.Locale.JAPANESE)
+            Language.SYSTEM -> systemLocales(base)
+            Language.CHINESE -> LocaleList(Locale.SIMPLIFIED_CHINESE)
+            Language.ENGLISH -> LocaleList(Locale.ENGLISH)
+            Language.JAPANESE -> LocaleList(Locale.JAPANESE)
         }
         val config = android.content.res.Configuration(base.resources.configuration)
         config.setLocales(locales)
@@ -159,6 +187,34 @@ object AppSettings {
     fun updateLanguage(lang: Language) {
         language = lang
         prefs?.edit()?.putString(KEY_LANGUAGE, lang.name)?.remove(KEY_LANGUAGE_LEGACY)?.apply()
+        applyApplicationLocale()
+    }
+
+    /**
+     * Mirrors the selected in-app language into Android's per-app locale.
+     * This keeps system dialogs and the next launch in sync, and makes
+     * switching back to SYSTEM clear the previously persisted app override
+     * immediately instead of only on the next cold start.
+     */
+    fun applyApplicationLocale() {
+        val context = appContext ?: return
+        context.getSystemService(LocaleManager::class.java).applicationLocales =
+            applicationLocalesFor(language)
+    }
+
+    private fun applicationLocalesFor(lang: Language): LocaleList = when (lang) {
+        Language.SYSTEM -> LocaleList.getEmptyLocaleList()
+        Language.CHINESE -> LocaleList(Locale.SIMPLIFIED_CHINESE)
+        Language.ENGLISH -> LocaleList(Locale.ENGLISH)
+        Language.JAPANESE -> LocaleList(Locale.JAPANESE)
+    }
+
+    private fun systemLocales(base: Context): LocaleList {
+        val context = appContext ?: base
+        return context.getSystemService(LocaleManager::class.java)
+            .systemLocales
+            .takeUnless { it.isEmpty }
+            ?: Resources.getSystem().configuration.locales
     }
 
     fun updateColorMode(mode: ColorMode) {
@@ -174,18 +230,28 @@ object AppSettings {
     /**
      * The notification style, migrated from the retired boolean:
      * on = the old auto-router, whose best surface on this user's HyperOS
-     * device was the island; off = plain. Fresh installs default to plain.
+     * device was the island; off = plain. Fresh installs default to the
+     * island when the ROM advertises HyperOS 超级岛 support, otherwise plain.
+     * An explicit choice (including plain) is persisted and never overridden.
      */
-    private fun loadNotificationStyle(): NotificationStyle {
+    private fun loadNotificationStyle(context: Context): NotificationStyle {
         if (prefs?.contains(KEY_NOTIFICATION_STYLE) == true) {
             val raw = prefs?.getString(KEY_NOTIFICATION_STYLE, null)
             val style = NotificationStyle.entries.firstOrNull { it.name == raw }
             if (style != null) return style
         }
-        if (prefs?.contains(KEY_LIVE_SURFACE_LEGACY) == true &&
-            prefs?.getBoolean(KEY_LIVE_SURFACE_LEGACY, false) == true
-        ) return NotificationStyle.ISLAND
-        return NotificationStyle.PLAIN
+        if (prefs?.contains(KEY_LIVE_SURFACE_LEGACY) == true) {
+            return if (prefs?.getBoolean(KEY_LIVE_SURFACE_LEGACY, false) == true) {
+                NotificationStyle.ISLAND
+            } else {
+                NotificationStyle.PLAIN
+            }
+        }
+        return if (LiveNotificationRouter.islandSupported(context)) {
+            NotificationStyle.ISLAND
+        } else {
+            NotificationStyle.PLAIN
+        }
     }
 
     fun updateNotificationStyle(style: NotificationStyle) {
@@ -221,6 +287,11 @@ object AppSettings {
     fun updateChartScaleMode(mode: ChartScaleMode) {
         chartScaleMode = mode
         prefs?.edit()?.putString(KEY_CHART_SCALE_MODE, mode.name)?.apply()
+    }
+
+    fun updateChartLandscapeWindow(window: ChartLandscapeWindow) {
+        chartLandscapeWindow = window
+        prefs?.edit()?.putString(KEY_CHART_LANDSCAPE_WINDOW, window.name)?.apply()
     }
 
     fun updateChartTuneButtonEnabled(enabled: Boolean) {

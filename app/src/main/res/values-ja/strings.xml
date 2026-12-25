@@ -55,6 +55,11 @@
     <string name="chart_tune">チャート設定</string>
     <string name="chart_scale_auto">自動</string>
     <string name="chart_scale_full_range">フルレンジ</string>
+    <string name="chart_landscape_window">表示時間</string>
+    <string name="chart_landscape_window_setting">大画面モードの表示時間</string>
+    <string name="chart_landscape_window_8s">8 秒</string>
+    <string name="chart_landscape_window_12s">12 秒</string>
+    <string name="chart_landscape_window_16s">16 秒</string>
     <string name="chart_axis_left">チャート左軸</string>
     <string name="chart_axis_right">チャート右軸</string>
     <string name="chart_axis_none">表示しない</string>
@@ -108,8 +113,26 @@
     <string name="changelog_title">更新履歴</string>
     <string name="changelog_version_format">Version %1$s</string>
     <string name="back">戻る</string>
+    <string name="a11y_open_link">リンクを開く</string>
+    <string name="a11y_open_changelog">更新履歴を開く</string>
+    <string name="developer_note">開発者のひとりごと</string>
+    <string name="a11y_open_developer_note">開発者のひとりごとを開く</string>
+    <string name="a11y_change_option">%1$sを変更</string>
+    <string name="a11y_toggle_option">%1$sを切り替える</string>
+    <string name="a11y_select_tab">%1$sに切り替える</string>
 
     <!-- Changelog entries. One array per release, read by ChangelogScreen. -->
+    <string-array name="changelog_3_0_2">
+        <item>Nexio UIをバージョン0.1.17に更新</item>
+        <item>大画面モードで表示時間を切り替える機能を追加</item>
+        <item>開発者のひとりごとを追加</item>
+        <item>ガラス素材のプリレンダリング機構を導入</item>
+        <item>アプリの表示効果と流暢さを改善</item>
+        <item>クイックボタンの表示効果を改善</item>
+        <item>ページ切り替え時の操作感を改善</item>
+        <item>通知タイプの選択ロジックを改善</item>
+        <item>デフォルト言語が稀に誤って認識される問題を修正</item>
+    </string-array>
     <string-array name="changelog_3_0_1">
         <item>Nexio UIをバージョン0.1.6に更新</item>
         <item>更新履歴ページを開く際の視覚効果を改善</item>

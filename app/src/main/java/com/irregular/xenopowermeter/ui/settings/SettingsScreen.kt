@@ -21,6 +21,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -31,15 +32,15 @@ import com.haooz.nexioui.card.Card as NexioCard
 import com.haooz.nexioui.card.CardDefaults as NexioCardDefaults
 import com.haooz.nexioui.overlaydialog.OverlayDialog
 import com.haooz.nexioui.switch.Switch as NexioSwitch
+import com.haooz.nexioui.text.NexioText
 import com.irregular.xenopowermeter.AppSettings
 import com.irregular.xenopowermeter.R
 import com.irregular.xenopowermeter.data.model.RangeMode
 import com.irregular.xenopowermeter.notification.LiveNotificationRouter
 import com.irregular.xenopowermeter.platform.showToast
 
-import com.irregular.xenopowermeter.ui.BottomBarInset
 import com.irregular.xenopowermeter.ui.isTabletDevice
-import com.irregular.xenopowermeter.ui.BottomBarTopEdge
+import com.irregular.xenopowermeter.ui.bottomBarTopEdge
 import com.irregular.xenopowermeter.ui.BottomMeltOverhang
 import com.irregular.xenopowermeter.ui.GlassActionButton
 import com.irregular.xenopowermeter.ui.bottomEdgeContentFade
@@ -47,7 +48,9 @@ import com.irregular.xenopowermeter.ui.RailPageEnd
 import com.irregular.xenopowermeter.ui.RailPageStart
 import com.irregular.xenopowermeter.ui.RailPageStart
 import com.irregular.xenopowermeter.ui.isTabletLandscape
-import com.irregular.xenopowermeter.ui.theme.AppColors
+import com.irregular.xenopowermeter.ui.theme.AppWindowInsets
+import com.irregular.xenopowermeter.ui.theme.XenoTheme
+import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.nexioui.progressiveblurtopbar.ProgressiveBlurBottomEdge
 import com.haooz.nexioui.progressiveblurtopbar.ProgressiveBlurTopEdge
 import com.haooz.softglass.backdrop.backdrops.layerBackdrop
@@ -65,14 +68,18 @@ import java.io.IOException
 import java.util.Locale
 
 @Composable
-fun SettingsScreen(viewModel: WaveformViewModel) {
-    val cardTextColor = AppColors.buttonTextColor()
-    val cardColor = AppColors.cardColor()
+fun SettingsScreen(
+    viewModel: WaveformViewModel,
+    appInsets: AppWindowInsets,
+) {
+    val colors = XenoTheme.colors
+    val cardTextColor = colors.buttonText
+    val cardColor = colors.card
     // Settings card buttons share the home pill's colour logic: the deeper
     // teal connect-button fill, home text colour, and the home pill's gray
     // disabled state (onSurface 12% with content dimmed to 45%).
-    val settingsButtonColor = AppColors.connectButtonColor()
-    val settingsButtonTextColor = AppColors.settingsButtonTextColor()
+    val settingsButtonColor = colors.connectButton
+    val settingsButtonTextColor = colors.settingsButtonText
     val calibration by viewModel.calibration.collectAsState()
     val isConnected by viewModel.isConnected.collectAsState()
     val context = LocalContext.current
@@ -236,6 +243,7 @@ fun SettingsScreen(viewModel: WaveformViewModel) {
                 duration = duration,
                 scope = scope,
                 context = context,
+                appInsets = appInsets,
                 permissionLauncher = permissionLauncher,
                 saveBinLauncher = saveBinLauncher,
                 saveCsvLauncher = saveCsvLauncher,
@@ -256,6 +264,7 @@ fun SettingsScreen(viewModel: WaveformViewModel) {
                 duration = duration,
                 scope = scope,
                 context = context,
+                appInsets = appInsets,
                 permissionLauncher = permissionLauncher,
                 saveBinLauncher = saveBinLauncher,
                 saveCsvLauncher = saveCsvLauncher,
@@ -269,6 +278,7 @@ fun SettingsScreen(viewModel: WaveformViewModel) {
 private fun ScrollableSettingsPage(
     scrollState: ScrollState,
     pillBackdrop: com.haooz.softglass.backdrop.backdrops.LayerBackdrop,
+    appInsets: AppWindowInsets,
     modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit
 ) {
@@ -284,16 +294,16 @@ private fun ScrollableSettingsPage(
 
     // Last row rests 8dp clear of the pill so it never ends up hidden behind it
     // (and a plain 16dp from the bottom edge when the pill is on the side).
-    val bottomRestSpace = if (isLandscape) 16.dp else BottomBarTopEdge + 8.dp
+    val bottomBarTopEdge = bottomBarTopEdge(appInsets)
+    val bottomRestSpace = if (isLandscape) 16.dp else bottomBarTopEdge + 8.dp
 
     // The status bar gap lives *inside* the scrolling content rather than
     // around the viewport: at rest the first card still starts below the clock,
     // but as soon as the page scrolls the rows slide up under the status bar
-    // and into the blur band. With the old statusBarsPadding outside, the top
+    // and into the blur band. With the old system-bar padding outside, the top
     // of the band fell on empty background and its strongest part dissolved
     // nothing.
-    val statusBarTop = WindowInsets.statusBars
-        .asPaddingValues().calculateTopPadding()
+    val statusBarTop = appInsets.top
     val contentTopSpace = statusBarTop + 8.dp
 
     // Snapshot of just the scrolling column, for the blur slab below to read.
@@ -314,7 +324,7 @@ private fun ScrollableSettingsPage(
             modifier = Modifier
                 .matchParentSize()
                 .layerBackdrop(pillBackdrop)
-                .background(AppColors.cardColor())
+                .background(XenoTheme.colors.card)
         )
         // The bounce is the app-wide translation-only overscroll (the library's
         // NexioOverscrollFactory): it moves the viewport without re-recording the
@@ -323,11 +333,11 @@ private fun ScrollableSettingsPage(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .layerBackdrop(pageBackdrop)
+                .layerBackdrop(pageBackdrop, alwaysRecord = true)
                 // Inside the recorded layer on purpose: the slab above must be
                 // an opaque copy of this, or the sharp page shows through the
                 // blur and ghosts while scrolling.
-                .background(MaterialTheme.colorScheme.background)
+                .background(NexioTheme.colorScheme.background)
                 // Content fades towards the status bar before it is recorded,
                 // so the material never has to cover sharp text with a
                 // half-transparent copy.
@@ -337,7 +347,8 @@ private fun ScrollableSettingsPage(
                     // Fade only below the status bar, matching the changelog
                     // page: without this the ramp spreads across the status
                     // bar strip and content there never fully dissolves.
-                    headerTop = statusBarTop
+                    headerTop = statusBarTop,
+                    maskColor = XenoTheme.colors.scrollFadeMask,
                 )
                 // Bottom mirror: rows dissolve into the page as they slide
                 // under the pill, the same dissolve-to-background the top
@@ -348,7 +359,8 @@ private fun ScrollableSettingsPage(
                 .then(
                     if (!isLandscape) {
                         Modifier.bottomEdgeContentFade(
-                            bandHeight = BottomBarTopEdge + BottomMeltOverhang
+                            bandHeight = bottomBarTopEdge + BottomMeltOverhang,
+                            maskColor = XenoTheme.colors.scrollFadeMask,
                         )
                     } else {
                         Modifier
@@ -371,7 +383,7 @@ private fun ScrollableSettingsPage(
             ProgressiveBlurBottomEdge(
                 backdrop = pageBackdrop,
                 modifier = Modifier.align(Alignment.BottomCenter),
-                bandHeight = BottomBarTopEdge + BottomMeltOverhang,
+                bandHeight = bottomBarTopEdge + BottomMeltOverhang,
                 maxBlur = 20.dp
             )
         }
@@ -393,21 +405,22 @@ private fun ScrollableSettingsPage(
             progress = topEdgeProgress,
             icon = Icons.Default.Settings,
             label = stringResource(R.string.nav_settings),
-            color = MaterialTheme.colorScheme.onBackground,
+            color = NexioTheme.colorScheme.onBackground,
             modifier = Modifier
                 .align(Alignment.TopStart)
                 // Same leading edge as the section titles below: they sit
                 // directly on the column's contentStart, so this label must
                 // too — not the cards' inner 16dp inset.
                 .padding(top = statusBarTop, start = contentStart)
-        )
+            )
+        }
     }
-}
-
+ 
 @Composable
 private fun PortraitSettingsLayout(
     scrollState: ScrollState,
     pillBackdrop: com.haooz.softglass.backdrop.backdrops.LayerBackdrop,
+    appInsets: AppWindowInsets,
     cardTextColor: androidx.compose.ui.graphics.Color,
     settingsButtonColor: androidx.compose.ui.graphics.Color,
     cardColor: androidx.compose.ui.graphics.Color,
@@ -427,12 +440,13 @@ private fun PortraitSettingsLayout(
     ScrollableSettingsPage(
         scrollState = scrollState,
         pillBackdrop = pillBackdrop,
+        appInsets = appInsets,
         modifier = Modifier.fillMaxSize()
     ) {
         Column(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            val valueColor = AppColors.linkColor()
+            val valueColor = XenoTheme.colors.accent
 
             DisplaySectionTitle(stringResource(R.string.display), Icons.Default.Palette)
             DisplayCard(cardTextColor, valueColor, viewModel)
@@ -456,6 +470,7 @@ private fun PortraitSettingsLayout(
 private fun TwoColumnSettingsLayout(
     scrollState: ScrollState,
     pillBackdrop: com.haooz.softglass.backdrop.backdrops.LayerBackdrop,
+    appInsets: AppWindowInsets,
     cardTextColor: androidx.compose.ui.graphics.Color,
     settingsButtonColor: androidx.compose.ui.graphics.Color,
     cardColor: androidx.compose.ui.graphics.Color,
@@ -472,11 +487,12 @@ private fun TwoColumnSettingsLayout(
     saveCsvLauncher: androidx.activity.result.ActivityResultLauncher<String>,
     generateFileName: (String) -> String
 ) {
-    val valueColor = AppColors.linkColor()
+    val valueColor = XenoTheme.colors.accent
 
     ScrollableSettingsPage(
         scrollState = scrollState,
         pillBackdrop = pillBackdrop,
+        appInsets = appInsets,
         modifier = Modifier.fillMaxSize()
     ) {
         Row(
@@ -519,15 +535,15 @@ private fun DisplaySectionTitle(title: String, icon: ImageVector) {
             contentDescription = null,
             // A touch softer than the title so the glyph reads as a tag, not
             // a second headline.
-            tint = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.75f),
+            tint = NexioTheme.colorScheme.onBackground.copy(alpha = 0.75f),
             modifier = Modifier.size(17.dp)
         )
         Spacer(Modifier.width(7.dp))
-        Text(
+        NexioText(
             text = title,
             fontSize = 18.sp,
             fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onBackground
+            color = NexioTheme.colorScheme.onBackground
         )
     }
 }
@@ -540,12 +556,12 @@ private fun DisplayCard(
 ) {
     @Suppress("UNUSED_VARIABLE")
     val lang = AppSettings.language
-    // NexioUI Card: default surfaceContainer already maps to AppColors.cardColor
+    // NexioUI Card: its container explicitly uses the app's card token.
     // in the theme bridge, continuous-curvature 20dp corners, zero inside margin
     // so the rows still span the full card width.
     NexioCard(
         modifier = Modifier.fillMaxWidth(),
-        colors = NexioCardDefaults.defaultColors(color = AppColors.cardColor()),
+        colors = NexioCardDefaults.defaultColors(color = XenoTheme.colors.card),
     ) {
         // No padding at all: the rows span the full card and each is
         // exactly one half of the card height, so the press-row highlight
@@ -567,9 +583,8 @@ private fun DisplayCard(
 }
 
 /**
- * Chart display preferences — the same three rows the home screen's
- * chart-tune panel writes, kept in sync by construction since both go
- * through [AppSettings].
+ * Chart display preferences — shared with the home screen's chart-tune
+ * panel and kept in sync by construction since both go through [AppSettings].
  */
 @Composable
 private fun ChartDisplayCard(
@@ -578,12 +593,13 @@ private fun ChartDisplayCard(
 ) {
     NexioCard(
         modifier = Modifier.fillMaxWidth(),
-        colors = NexioCardDefaults.defaultColors(color = AppColors.cardColor()),
+        colors = NexioCardDefaults.defaultColors(color = XenoTheme.colors.card),
     ) {
         // Same recipe as DisplayCard: no card padding, rows span the full
         // card width at a uniform 44dp and inset their own content by 16dp.
         Column {
             ChartScaleModeSetting(labelColor, valueColor)
+            ChartLandscapeWindowSetting(labelColor, valueColor)
             ChartAxisSetting(primary = true, labelColor = labelColor, valueColor = valueColor)
             ChartAxisSetting(primary = false, labelColor = labelColor, valueColor = valueColor)
             ChartQuickToggleSetting(labelColor, valueColor)
@@ -612,15 +628,15 @@ private fun DataRecordCard(
     val exportNeedPause by rememberUpdatedState(stringResource(R.string.export_need_pause))
     NexioCard(
         modifier = Modifier.fillMaxWidth(),
-        colors = NexioCardDefaults.defaultColors(color = AppColors.cardColor()),
+        colors = NexioCardDefaults.defaultColors(color = XenoTheme.colors.card),
     ) {
         // Same recipe as DisplayCard: no card padding — every row spans the
         // full card width at a uniform 44dp (the duration-limit row's
         // press highlight covers its whole line, clipped to the rounded
         // corners), each row insets its own content by 16dp, and the button
         // row carries its own vertical spacing. Every row is preference-row
-        // pressable: dropdown/switch rows act on tap, the pure read-out rows
-        // (count / duration) show the highlight but trigger nothing.
+        // pressable: dropdown/switch rows act on tap; pure read-out rows
+        // (count / duration) intentionally expose no click semantics.
         Column {
             Column {
                 AutoConnectSetting(labelColor, valueColor)
@@ -629,29 +645,23 @@ private fun DataRecordCard(
                 RangeSetting(labelColor, valueColor) { range -> viewModel.setRange(range) }
                 RecordingDurationLimitSetting(labelColor, valueColor)
 
-                // Pure read-outs, but still preference-row pressable rows: the
-                // tap target covers the whole line and the PressRowIndication
-                // highlight plays on press, while the empty onClick makes
-                // sure nothing actually happens on release.
                 Row(
                     modifier = Modifier.fillMaxWidth().height(44.dp)
-                        .clickable(onClick = {})
                         .padding(horizontal = 16.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(stringResource(R.string.record_count_label), fontSize = 15.sp, color = labelColor)
-                    Text(String.format(stringResource(R.string.recording_value), entryCount), fontSize = 15.sp, fontWeight = FontWeight.Medium, color = valueColor)
+                    NexioText(stringResource(R.string.record_count_label), fontSize = 15.sp, color = labelColor)
+                    NexioText(String.format(stringResource(R.string.recording_value), entryCount), fontSize = 15.sp, fontWeight = FontWeight.Medium, color = valueColor)
                 }
                 Row(
                     modifier = Modifier.fillMaxWidth().height(44.dp)
-                        .clickable(onClick = {})
                         .padding(horizontal = 16.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(stringResource(R.string.record_duration_label), fontSize = 15.sp, color = labelColor)
-                    Text(String.format(stringResource(R.string.duration_value), duration), fontSize = 15.sp, fontWeight = FontWeight.Medium, color = valueColor)
+                    NexioText(stringResource(R.string.record_duration_label), fontSize = 15.sp, color = labelColor)
+                    NexioText(String.format(stringResource(R.string.duration_value), duration), fontSize = 15.sp, fontWeight = FontWeight.Medium, color = valueColor)
                 }
             }
 
@@ -682,6 +692,7 @@ private fun DataRecordCard(
                                 showExportMenu = true
                             }
                         },
+                        onClickLabel = stringResource(R.string.export_data),
                         tint = settingsButtonColor,
                         backdrop = pillBackdrop,
                         enabled = entryCount > 0,
@@ -694,7 +705,7 @@ private fun DataRecordCard(
                             modifier = Modifier.size(16.dp)
                         )
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text(
+                        NexioText(
                             text = stringResource(R.string.export_data),
                             color = labelColor,
                             fontSize = 14.sp,
@@ -720,8 +731,8 @@ private fun DataRecordCard(
                         show = showExportMenu,
                         onDismissRequest = { showExportMenu = false },
                         title = exportTitle,
-                        titleColor = if (AppColors.isDarkTheme()) AppColors.menuSummaryColor() else androidx.compose.ui.graphics.Color(0xFF00566B),
-                        fill = CustomizeFill(AppColors.barColor().copy(alpha = 0.58f)),
+                        titleColor = XenoTheme.colors.dialogTitle,
+                        fill = CustomizeFill(XenoTheme.colors.bar.copy(alpha = 0.58f)),
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
@@ -734,11 +745,11 @@ private fun DataRecordCard(
                                     saveBinLauncher.launch(generateFileName("bin"))
                                 },
                                 modifier = Modifier.weight(1f),
-                                textColor = AppColors.menuTitleColor(),
+                                textColor = XenoTheme.colors.menuTitle,
                                 // 深色档 White@0.14：按钮面从暗玻璃上浮出来（清除弹窗同款）。
                                 colors = ButtonDefaults.textButtonColors(
-                                    color = if (AppColors.isDarkTheme()) androidx.compose.ui.graphics.Color.White else androidx.compose.ui.graphics.Color.Black,
-                                    alpha = if (AppColors.isDarkTheme()) 0.14f else 0.10f,
+                                    color = XenoTheme.colors.cancelButtonGlass,
+                                    alpha = if (XenoTheme.colors.isDark) 0.14f else 0.10f,
                                 ),
                             )
                             FlatTextButton(
@@ -748,10 +759,10 @@ private fun DataRecordCard(
                                     saveCsvLauncher.launch(generateFileName("csv"))
                                 },
                                 modifier = Modifier.weight(1f),
-                                textColor = AppColors.menuTitleColor(),
+                                textColor = XenoTheme.colors.menuTitle,
                                 colors = ButtonDefaults.textButtonColors(
-                                    color = if (AppColors.isDarkTheme()) androidx.compose.ui.graphics.Color.White else androidx.compose.ui.graphics.Color.Black,
-                                    alpha = if (AppColors.isDarkTheme()) 0.14f else 0.10f,
+                                    color = XenoTheme.colors.cancelButtonGlass,
+                                    alpha = if (XenoTheme.colors.isDark) 0.14f else 0.10f,
                                 ),
                             )
                         }
@@ -763,6 +774,7 @@ private fun DataRecordCard(
                             clearSessionId = recorder.sessionId
                             showClearDialog = true
                         },
+                        onClickLabel = stringResource(R.string.clear),
                         tint = settingsButtonColor,
                         backdrop = pillBackdrop,
                         enabled = entryCount > 0 && !isRecording,
@@ -775,7 +787,7 @@ private fun DataRecordCard(
                             modifier = Modifier.size(16.dp)
                         )
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text(
+                        NexioText(
                             text = stringResource(R.string.clear),
                             color = labelColor,
                             fontSize = 14.sp,
@@ -800,8 +812,8 @@ private fun DataRecordCard(
                 show = showClearDialog,
                 onDismissRequest = { showClearDialog = false },
                 title = clearTitle,
-                titleColor = if (AppColors.isDarkTheme()) AppColors.menuSummaryColor() else androidx.compose.ui.graphics.Color(0xFF00566B),
-                fill = CustomizeFill(AppColors.barColor().copy(alpha = 0.58f)),
+                titleColor = XenoTheme.colors.dialogTitle,
+                fill = CustomizeFill(XenoTheme.colors.bar.copy(alpha = 0.58f)),
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
@@ -811,11 +823,11 @@ private fun DataRecordCard(
                         text = cancelLabel,
                         onClick = { showClearDialog = false },
                         modifier = Modifier.weight(1f),
-                        textColor = AppColors.menuTitleColor(),
+                        textColor = XenoTheme.colors.menuTitle,
                         // 深色档 White@0.14：按钮面从暗玻璃上浮出来（首页同款）。
                         colors = ButtonDefaults.textButtonColors(
-                            color = if (AppColors.isDarkTheme()) androidx.compose.ui.graphics.Color.White else androidx.compose.ui.graphics.Color.Black,
-                            alpha = if (AppColors.isDarkTheme()) 0.14f else 0.10f,
+                            color = XenoTheme.colors.cancelButtonGlass,
+                            alpha = if (XenoTheme.colors.isDark) 0.14f else 0.10f,
                         ),
                     )
                     FlatTextButton(
@@ -828,9 +840,9 @@ private fun DataRecordCard(
                             }
                         },
                         modifier = Modifier.weight(1f),
-                        textColor = androidx.compose.ui.graphics.Color.White,
+                        textColor = XenoTheme.colors.onDestructiveAction,
                         colors = ButtonDefaults.textButtonColors(
-                            color = androidx.compose.ui.graphics.Color(0xFFE53935),
+                            color = XenoTheme.colors.destructiveAction,
                             alpha = 1f,
                         ),
                     )
@@ -850,7 +862,7 @@ private fun CalibrationCard(
 ) {
     NexioCard(
         modifier = Modifier.fillMaxWidth(),
-        colors = NexioCardDefaults.defaultColors(color = AppColors.cardColor()),
+        colors = NexioCardDefaults.defaultColors(color = XenoTheme.colors.card),
     ) {
         // Same recipe as DisplayCard: no card padding, rows span the full
         // card width at a uniform 44dp and inset their own content by 16dp;
@@ -867,6 +879,7 @@ private fun CalibrationCard(
 
             GlassActionButton(
                 onClick = { viewModel.loadCalibration() },
+                onClickLabel = stringResource(R.string.read),
                 tint = settingsButtonColor,
                 backdrop = pillBackdrop,
                 enabled = isConnected,
@@ -881,13 +894,13 @@ private fun CalibrationCard(
                 Icon(
                     Icons.Default.Refresh,
                     contentDescription = null,
-                    tint = AppColors.buttonTextColor(),
+                    tint = XenoTheme.colors.buttonText,
                     modifier = Modifier.size(16.dp)
                 )
                 Spacer(modifier = Modifier.width(4.dp))
-                Text(
+                NexioText(
                     stringResource(R.string.read),
-                    color = AppColors.buttonTextColor(),
+                    color = XenoTheme.colors.buttonText,
                     fontSize = 14.sp,
                     lineHeight = 14.sp,
                     fontWeight = FontWeight.Medium
@@ -988,6 +1001,35 @@ private fun ChartScaleModeSetting(
     )
 }
 
+/**
+ * Visible history length in the tablet-landscape ("large screen") chart.
+ * Like the rail-side setting it stays visible on phones but is disabled
+ * there: the large-screen layout only exists on tablet-class devices.
+ */
+@Composable
+private fun ChartLandscapeWindowSetting(
+    labelColor: androidx.compose.ui.graphics.Color,
+    valueColor: androidx.compose.ui.graphics.Color
+) {
+    val localizedCtx = AppSettings.localizedContext(LocalContext.current)
+
+    SettingsDropdownPreference(
+        title = stringResource(R.string.chart_landscape_window_setting),
+        items = listOf(
+            localizedCtx.getString(R.string.chart_landscape_window_8s),
+            localizedCtx.getString(R.string.chart_landscape_window_12s),
+            localizedCtx.getString(R.string.chart_landscape_window_16s),
+        ),
+        selectedIndex = AppSettings.chartLandscapeWindow.ordinal,
+        enabled = isTabletDevice(),
+        onSelectedIndexChange = { index ->
+            AppSettings.updateChartLandscapeWindow(AppSettings.ChartLandscapeWindow.entries[index])
+        },
+        modifier = PreferenceDisplayRowHeight,
+        insideMargin = PreferenceRowInsideMargin
+    )
+}
+
 @Composable
 private fun ChartAxisSetting(
     primary: Boolean,
@@ -1042,27 +1084,33 @@ private fun ChartQuickToggleSetting(
     valueColor: androidx.compose.ui.graphics.Color
 ) {
     val enabled = AppSettings.chartTuneButtonEnabled
+    val title = stringResource(R.string.chart_quick_toggle)
+    val toggleLabel = stringResource(R.string.a11y_toggle_option, title)
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .height(44.dp)
-            .clickable { AppSettings.updateChartTuneButtonEnabled(!enabled) }
+            .clickable(
+                role = Role.Switch,
+                onClickLabel = toggleLabel,
+                onClick = { AppSettings.updateChartTuneButtonEnabled(!enabled) }
+            )
             .padding(horizontal = 16.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(stringResource(R.string.chart_quick_toggle), fontSize = 15.sp, color = labelColor)
+        NexioText(title, fontSize = 15.sp, color = labelColor)
         Box(
             modifier = Modifier.width(130.dp),
             contentAlignment = Alignment.CenterEnd
         ) {
-            // NexioUI Switch: thumb stays white, the track reads the theme
-            // primary (the app's teal via the Nexio theme bridge) — same
-            // recipe the legacy switch had, with drag-to-toggle on top.
             NexioSwitch(
                 checked = enabled,
                 onCheckedChange = { AppSettings.updateChartTuneButtonEnabled(it) },
             )
+            // NexioUI Switch: thumb stays white, the track reads the theme
+            // primary (the app's teal via the Nexio theme bridge) — same
+            // recipe the legacy switch had, with drag-to-toggle on top.
         }
     }
 }
@@ -1105,7 +1153,7 @@ private fun NotificationCard(
 ) {
     NexioCard(
         modifier = Modifier.fillMaxWidth(),
-        colors = NexioCardDefaults.defaultColors(color = AppColors.cardColor()),
+        colors = NexioCardDefaults.defaultColors(color = XenoTheme.colors.card),
     ) {
         Column {
             NotificationSetting(labelColor, valueColor, permissionLauncher)
@@ -1154,15 +1202,15 @@ private fun NotificationStyleSetting(
     // the dropdown simply reads as a no-op until it does.
     val unsupported = when (style) {
         AppSettings.NotificationStyle.ISLAND ->
-            if (!LiveNotificationRouter.islandAvailable(ctx))
+            if (!LiveNotificationRouter.islandSupported(ctx))
                 stringResource(R.string.island_unsupported_hint) else null
         else -> null
     }
     if (unsupported != null) {
-        Text(
+        NexioText(
             text = unsupported,
             fontSize = 13.sp,
-            color = androidx.compose.material3.MaterialTheme.colorScheme.error,
+            color = NexioTheme.colorScheme.error,
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 4.dp)
@@ -1251,6 +1299,8 @@ private fun NotificationSetting(
 ) {
     val context = LocalContext.current
     val enabled = AppSettings.notificationEnabled
+    val title = stringResource(R.string.notification_push)
+    val toggleLabel = stringResource(R.string.a11y_toggle_option, title)
 
     // Shared toggle target: the row click and the switch itself both funnel
     // through here, so pressing anywhere on the line behaves the same
@@ -1276,12 +1326,16 @@ private fun NotificationSetting(
         modifier = Modifier
             .fillMaxWidth()
             .height(44.dp)
-            .clickable { toggleNotification(!enabled) }
+            .clickable(
+                role = Role.Switch,
+                onClickLabel = toggleLabel,
+                onClick = { toggleNotification(!enabled) }
+            )
             .padding(horizontal = 16.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(stringResource(R.string.notification_push), fontSize = 15.sp, color = labelColor)
+        NexioText(title, fontSize = 15.sp, color = labelColor)
         Box(
             modifier = Modifier.width(130.dp),
             contentAlignment = Alignment.CenterEnd
@@ -1300,6 +1354,8 @@ private fun AutoConnectSetting(
     valueColor: androidx.compose.ui.graphics.Color
 ) {
     val enabled = AppSettings.autoConnect
+    val title = stringResource(R.string.auto_connect)
+    val toggleLabel = stringResource(R.string.a11y_toggle_option, title)
 
     // preference-row switch rows: the WHOLE line is the toggle target. Tapping
     // the row flips the switch (the PressRowIndication highlight plays under
@@ -1309,12 +1365,16 @@ private fun AutoConnectSetting(
         modifier = Modifier
             .fillMaxWidth()
             .height(44.dp)
-            .clickable { AppSettings.updateAutoConnect(!enabled) }
+            .clickable(
+                role = Role.Switch,
+                onClickLabel = toggleLabel,
+                onClick = { AppSettings.updateAutoConnect(!enabled) }
+            )
             .padding(horizontal = 16.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(stringResource(R.string.auto_connect), fontSize = 15.sp, color = labelColor)
+        NexioText(title, fontSize = 15.sp, color = labelColor)
         Box(
             modifier = Modifier.width(130.dp),
             contentAlignment = Alignment.CenterEnd
@@ -1382,22 +1442,19 @@ private fun RangeSetting(
 
 @Composable
 fun CalibrationRow(label: String, value: Float, unit: String = "") {
-    val labelColor = AppColors.buttonTextColor()
-    val valueColor = AppColors.linkColor()
-    // Read-only readout, but styled like the preference-row rows: pressable with
-    // the full-line PressRowIndication highlight; the empty onClick guarantees
-    // releasing does nothing.
+    val colors = XenoTheme.colors
+    val labelColor = colors.buttonText
+    val valueColor = colors.accent
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .height(44.dp)
-            .clickable(onClick = {})
             .padding(horizontal = 16.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(label, fontSize = 15.sp, color = labelColor)
-        Text(
+        NexioText(label, fontSize = 15.sp, color = labelColor)
+        NexioText(
             "${String.format("%.6f", value)} $unit",
             fontSize = 15.sp,
             fontWeight = FontWeight.Medium,

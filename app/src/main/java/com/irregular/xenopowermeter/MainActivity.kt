@@ -15,8 +15,6 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.result.ActivityResultRegistry
 import androidx.activity.result.ActivityResultRegistryOwner
-import android.app.LocaleManager
-import android.os.LocaleList
 import androidx.activity.ComponentActivity
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
@@ -24,18 +22,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.VerticalPager
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.MutableTransitionState
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.rememberTransition
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.LocalOverscrollFactory
@@ -69,18 +56,17 @@ import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.positionInRoot
-import androidx.compose.ui.layout.layout
-import androidx.compose.ui.draw.drawWithContent
-import kotlin.math.roundToInt
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
@@ -94,15 +80,23 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.haooz.nexioui.iconbutton.IconButton as NexioIconButton
 import com.haooz.nexioui.dropdown.DropdownColors
 import com.haooz.nexioui.material.NexioMaterial
+import com.haooz.nexioui.navigationback.NavigationBackHandlerFor
+import com.haooz.nexioui.navstack.MainLayerTransition
+import com.haooz.nexioui.navstack.NavStackDirection
+import com.haooz.nexioui.navstack.NavTransitionState
+import com.haooz.nexioui.navstack.NexioNavStack
+import com.haooz.nexioui.navstack.rememberNavTransitionState
+import com.haooz.nexioui.navstack.resumeOnCurveRange
 import com.haooz.softglass.backdrop.GlassBackdrop
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.softglass.glass.CustomizeFill
 import com.irregular.xenopowermeter.AppSettings
 import com.irregular.xenopowermeter.AppSettings.ChartAxisMetric
+import com.irregular.xenopowermeter.AppSettings.ChartLandscapeWindow
 import com.irregular.xenopowermeter.AppSettings.ChartScaleMode
 import com.irregular.xenopowermeter.platform.initToast
 import com.irregular.xenopowermeter.platform.showToast
-import com.irregular.xenopowermeter.ui.BottomBarInset
+import com.irregular.xenopowermeter.ui.bottomBarInset
 import com.irregular.xenopowermeter.ui.BottomBarHeight
 import com.irregular.xenopowermeter.ui.BottomBarLift
 import com.irregular.xenopowermeter.ui.isTabletDevice
@@ -110,7 +104,6 @@ import com.irregular.xenopowermeter.ui.isTabletLandscape
 import com.irregular.xenopowermeter.ui.RailPageEnd
 import com.irregular.xenopowermeter.ui.RailPageStart
 import com.irregular.xenopowermeter.ui.RailDock
-import com.irregular.xenopowermeter.ui.RailDockLegMs
 import com.irregular.xenopowermeter.ui.RailDockSlide
 import com.irregular.xenopowermeter.ui.RailPageGutter
 import com.irregular.xenopowermeter.ui.RailActionGap
@@ -119,7 +112,7 @@ import com.irregular.xenopowermeter.ui.ChartTuneShadowRoom
 import com.irregular.xenopowermeter.ui.XenoBottomBar
 import com.irregular.xenopowermeter.ui.RailLength
 import com.irregular.xenopowermeter.ui.RailThickness
-import com.irregular.xenopowermeter.ui.RailTopInset
+import com.irregular.xenopowermeter.ui.railTopInset
 import com.haooz.nexioui.dropdown.DropdownSubmenuRow
 import com.haooz.nexioui.dropdown.MorphDropdownMenu
 import com.haooz.nexioui.dropdown.MorphDropdownMenuItem
@@ -129,19 +122,34 @@ import com.haooz.nexioui.dropdown.MorphDropdownShadowPadding
 import com.haooz.nexioui.overlaydialog.LocalOverlayDialogBackdrop
 import com.haooz.nexioui.overlaydialog.LocalOverlayDialogBackdropFallbackColor
 import com.haooz.nexioui.overlaydialog.OverlayDialog
+import com.haooz.nexioui.overlaydialog.OverlayDialogGlassPrewarm
 import com.irregular.xenopowermeter.ui.main.MainScreen
 import com.irregular.xenopowermeter.ui.about.AboutScreen
 import com.irregular.xenopowermeter.ui.about.ChangelogScreen
+import com.irregular.xenopowermeter.ui.about.DeveloperNoteScreen
 import com.irregular.xenopowermeter.ui.bottomNavItems
 import com.irregular.xenopowermeter.ui.settings.SettingsScreen
-import com.irregular.xenopowermeter.ui.theme.AppColors
 import com.irregular.xenopowermeter.ui.theme.AppNexioScaffold
 import com.irregular.xenopowermeter.ui.theme.AppNexioTheme
+import com.irregular.xenopowermeter.ui.theme.AppWindowInsets
+import com.irregular.xenopowermeter.ui.theme.XenoMotion
+import com.irregular.xenopowermeter.ui.theme.XenoTheme
 import com.irregular.xenopowermeter.ui.theme.XenoPowerMeterTheme
+import com.irregular.xenopowermeter.ui.theme.rememberScreenCornerRadiiPx
 import com.irregular.xenopowermeter.viewmodel.WaveformViewModel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
+
+private const val DIALOG_GLASS_PREWARM_DELAY_MS = 120L
+private const val DIALOG_GLASS_PREWARM_FRAMES = 3
+// 1dp 面积本身几乎不可见；alpha 保持非零，避免 HWUI 把 alpha=0 的节点直接跳过。
+private const val DIALOG_GLASS_PREWARM_ALPHA = 0.01f
+
+/** 每个进程只预热一次；Activity 重建时不必重复执行。 */
+private object DialogGlassPrewarmSession {
+    var warmed = false
+}
 
 /**
  * Context carrying the in-app locale for Compose string lookups. Still
@@ -204,7 +212,14 @@ class MainActivity : ComponentActivity() {
                 // in-app locale so every stringResource re-resolves as soon as
                 // AppSettings.language changes — no activity recreation.
                 val language = AppSettings.language
-                val localizedContext = remember(language) { AppSettings.localizedContext(this) }
+                // locale is in configChanges (the per-app locale write no
+                // longer recreates the activity), so key the remember on the
+                // live configuration locales as well: in SYSTEM mode a device
+                // language change must still refresh the localized context.
+                val configuration = LocalConfiguration.current
+                val localizedContext = remember(language, configuration.locales) {
+                    AppSettings.localizedContext(this)
+                }
                 CompositionLocalProvider(
                     LocalContext provides LocalizedActivityContext(localizedContext, this),
                     // The navigationevent compose local resolves via a View-tree
@@ -214,12 +229,12 @@ class MainActivity : ComponentActivity() {
                     androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
                         provides this
                 ) {
-                    // NexioUI scope: theme (AppColors-mapped scheme) + bare
+                    // NexioUI scope: app palette mapped into NexioTheme + root
                     // scaffold hosting the library's popup layer. Phase 1 of
                     // the NexioUI migration — behavior-neutral for now.
                     AppNexioTheme {
-                        AppNexioScaffold {
-                            XenoPowerApp(usbAttachEvents)
+                        AppNexioScaffold { scaffoldPadding ->
+                            XenoPowerApp(usbAttachEvents, scaffoldPadding)
                         }
                     }
                 }
@@ -240,13 +255,7 @@ class MainActivity : ComponentActivity() {
         // on this API level). System-persisted, applies to system dialogs and
         // permission prompts too; the Compose hot-switch path runs through
         // AppSettings.localizedContext and is unaffected.
-        val localeList = when (AppSettings.language) {
-            AppSettings.Language.SYSTEM -> LocaleList.getEmptyLocaleList()
-            AppSettings.Language.CHINESE -> LocaleList(java.util.Locale("zh"))
-            AppSettings.Language.ENGLISH -> LocaleList(java.util.Locale("en"))
-            AppSettings.Language.JAPANESE -> LocaleList(java.util.Locale("ja"))
-        }
-        getSystemService(LocaleManager::class.java).applicationLocales = localeList
+        AppSettings.applyApplicationLocale()
     }
 
     private fun requestNotificationPermission() {
@@ -259,29 +268,28 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-fun XenoPowerApp(usbAttachEvents: MutableStateFlow<Boolean>) {
+fun XenoPowerApp(
+    usbAttachEvents: MutableStateFlow<Boolean>,
+    scaffoldPadding: PaddingValues,
+) {
     val viewModel: WaveformViewModel = viewModel()
-    // Release notes live above the pager as a full-screen page: opening them
-    // must not tear down the tab pages (or their scroll positions), and the
-    // floating bar has to disappear behind them, which an in-page overlay
-    // could not do.
+    // The About subpages (release notes and the developer's note) live above
+    // the pager as full-screen pages: opening one must not tear down the tab
+    // pages (or their scroll positions), and the floating bar has to disappear
+    // behind it, which an in-page overlay could not do.
     //
     // Held as the State object rather than read through a delegate: reading it
     // here would put the read in this function's restart scope, so flipping it
     // would re-run the whole screen — pager, bars, waveform and all — on the
     // very frame the page is composed, which measured as a ~70ms stall right
-    // after the tap. [ChangelogHost] reads it instead, so only that tiny
-    // composable invalidates.
+    // after the tap. [AboutSubpageNavigationHost] reads these states instead,
+    // so only that tiny composable invalidates.
     val showChangelog = rememberSaveable { mutableStateOf(false) }
-    // The release-notes sheet's travel progress (0 = parked off the right edge,
-    // 1 = at rest), owned by the sheet but hoisted one level up: the main layer
-    // below reads it in a layout modifier to slide aside in parallax while the
-    // sheet travels — schedule-style, one progress driving both layers. Only
-    // read inside layout/draw lambdas, so the animation never recomposes here.
-    val changelogReveal = remember { Animatable(0f) }
-    // Back inside the release notes is handled by the page itself: it owns the
-    // predictive-gesture progress, so a BackHandler here would steal the
-    // gesture before the page could follow it.
+    val showDeveloperNote = rememberSaveable { mutableStateOf(false) }
+    // One shared progress drives both the main layer's parallax and the official
+    // stack's page transition. It is only read during layout/draw by those two
+    // hosts, so its animation never invalidates the whole app.
+    val mainTransition = rememberNavTransitionState(initialValue = 0f)
     // ViewPager-style pager (the Compose counterpart of ViewPager2/PageView):
     // the pages sit side by side on a horizontal track, so swiping flips
     // pages with finger-following physics and tab taps scroll the track.
@@ -318,7 +326,11 @@ fun XenoPowerApp(usbAttachEvents: MutableStateFlow<Boolean>) {
         }
     }
 
-    val backgroundColor = MaterialTheme.colorScheme.background
+    val appInsets = AppWindowInsets(
+        top = scaffoldPadding.calculateTopPadding(),
+        bottom = scaffoldPadding.calculateBottomPadding(),
+    )
+    val backgroundColor = NexioTheme.colorScheme.background
     // rememberLayerBackdrop keys its onDraw lambda, so an inline lambda would
     // rebuild the backdrop on every recomposition. Hoisting it keeps the layer
     // (and its recorded layout coordinates) stable across recompositions.
@@ -356,18 +368,6 @@ fun XenoPowerApp(usbAttachEvents: MutableStateFlow<Boolean>) {
         barGlassBackdrop
     )
 
-    // Flat glass sampling layer for floating panels that sit over the chart.
-    // The chart card is near-black; NexioUI's light glass sampled straight off
-    // it renders as a muddy grey slab (white 55% over black), which is what the
-    // chart-tune menu used to look like. Panels are chrome, not content — there
-    // is nothing worth showing through them — so they sample the page colour
-    // alone and come out the same pale glass as the bar and the settings
-    // dropdowns.
-    val flatOnDraw: ContentDrawScope.() -> Unit = remember {
-        { drawRect(backgroundColorState.value) }
-    }
-    val chromeGlassBackdrop = rememberSoftglassLayerBackdrop(onDraw = flatOnDraw)
-
     val bottomBarHeight = BottomBarHeight
     // Landscape turns the pill on its side and hangs it off the start edge;
     // portrait keeps it floating along the bottom. Everything below reads this
@@ -397,9 +397,17 @@ fun XenoPowerApp(usbAttachEvents: MutableStateFlow<Boolean>) {
             return@LaunchedEffect
         }
         // Leg 1 — exit through the occupied edge; the content holds its slot.
+        val (exitMillis, exitEasing) = resumeOnCurveRange(
+            fromProgress = RailDock.progress.value,
+            toProgress = 0f,
+            fullEasing = XenoMotion.RailDockExitEasing,
+            totalDurationMillis = XenoMotion.RailDockLegMillis,
+            invertGlobal = true,
+            minDurationMillis = 1,
+        )
         RailDock.progress.animateTo(
             0f,
-            tween(RailDockLegMs, easing = FastOutLinearInEasing)
+            tween(exitMillis, easing = exitEasing)
         )
         // Flip the side while the rail is fully off-screen: the alignment and
         // padding swap below is then an invisible jump.
@@ -409,15 +417,22 @@ fun XenoPowerApp(usbAttachEvents: MutableStateFlow<Boolean>) {
         // concurrently): the rail's appearance and the content's translation
         // are ONE synchronized motion, and the 8dp gutter between them holds
         // steady through the whole flight.
+        val (enterMillis, enterEasing) = resumeOnCurveRange(
+            fromProgress = RailDock.progress.value,
+            toProgress = 1f,
+            fullEasing = XenoMotion.RailDockEnterEasing,
+            totalDurationMillis = XenoMotion.RailDockLegMillis,
+            minDurationMillis = 1,
+        )
         launch {
             RailDock.progress.animateTo(
                 1f,
-                tween(RailDockLegMs, easing = LinearOutSlowInEasing)
+                tween(enterMillis, easing = enterEasing)
             )
         }
         RailDock.shift.animateTo(
             if (target) 0f else 1f,
-            tween(RailDockLegMs, easing = LinearOutSlowInEasing)
+            tween(enterMillis, easing = enterEasing)
         )
     }
 
@@ -433,6 +448,18 @@ fun XenoPowerApp(usbAttachEvents: MutableStateFlow<Boolean>) {
     // The menu host box's root origin — it translates the menu's ball onto the
     // disc slot (see the host below).
     var tuneHostOrigin by remember { mutableStateOf(Offset.Zero) }
+    // The tune ball sits alongside the nav chrome. While collapsed it belongs
+    // underneath the bar/rail (same hierarchy as the library's capsule over
+    // its action circle); while expanding, the whole menu must rise above the
+    // chrome so the panel is never clipped by the bar. Tracking the library's
+    // own fraction keeps the layer above the chrome until the close animation
+    // has fully collapsed back to the ball.
+    val chartTuneFraction = remember { Animatable(0f) }
+    val chartTuneAboveChrome by remember {
+        derivedStateOf { showChartTune || chartTuneFraction.value > 0.001f }
+    }
+    val navChromeZIndex = if (chartTuneAboveChrome) 0f else 1f
+    val chartTuneZIndex = if (chartTuneAboveChrome) 2f else 0f
 
     // Phone-class landscape keeps the portrait layout — bar along the bottom —
     // which is where its chart-tune disc parks: above the capsule, not beside
@@ -468,43 +495,15 @@ fun XenoPowerApp(usbAttachEvents: MutableStateFlow<Boolean>) {
             if (!isLandscape) backgroundColor else Color.Unspecified,
     ) {
         Box(Modifier.fillMaxSize()) {
-        // The main layer — everything the release-notes sheet covers. The
-        // parallax and the covered skip-draw live HERE, on a wrapper around
-        // the main layer only: the sheet composes as a sibling further down,
-        // because on the shared parent the skip-draw also stopped drawing the
-        // sheet itself (a full white screen once it was fully open) and the
-        // slide shifted the sheet off the screen's left edge mid-transition.
-        Box(
-            Modifier
-                .fillMaxSize()
-                // The release-notes sheet pushes this whole layer aside in
-                // parallax (schedule's MainLayerTransition): 0.24 of the
-                // sheet's travel, opposite direction, place-stage only so the
-                // subtree is never re-measured mid-gesture. The glass recorder
-                // nodes live INSIDE this box, so they translate with their
-                // consumers and the sampling mapping stays aligned — the same
-                // reason the dock-switch glide must stay inside the pager's
-                // recorder. Fully covered (reveal = 1) the layer stops
-                // drawing, matching the sheet's opaque background.
-                .layout { measurable, constraints ->
-                    val placeable = measurable.measure(constraints)
-                    layout(placeable.width, placeable.height) {
-                        val dx =
-                            (-ChangelogParallax * changelogReveal.value * placeable.width)
-                                .roundToInt()
-                        placeable.place(dx, 0)
-                    }
-                }
-                .drawWithContent { if (changelogReveal.value < 1f) drawContent() }
+            // The main layer — everything the release-notes page covers.
+            // NexioUI owns its parallax, frozen-content signal and covered
+            // skip-draw. The pager and all glass recorders stay inside this
+            // layer, so they move together and sampling coordinates stay aligned.
+        MainLayerTransition(
+            state = mainTransition,
+            modifier = Modifier.fillMaxSize(),
+            parallax = XenoMotion.ChangelogParallax,
         ) {
-        // Backing node for [chromeGlassBackdrop]: full-screen, draws nothing of
-        // its own (the layer's onDraw paints the page colour), and sits behind
-        // the pager so it is never visible.
-        Box(
-            Modifier
-                .fillMaxSize()
-                .softglassLayerBackdrop(chromeGlassBackdrop)
-        )
         // Pages run edge-to-edge; the bar floats above them, and the
         // scrollable pages dissolve their edges into it with blur bands.
         // One page factory for both orientations so the two pagers can't
@@ -533,15 +532,25 @@ fun XenoPowerApp(usbAttachEvents: MutableStateFlow<Boolean>) {
                                     )
                                 } else {
                                     Modifier
-                                        .windowInsetsPadding(BottomBarInset)
+                                        .windowInsetsPadding(bottomBarInset(appInsets))
                                         .padding(bottom = bottomBarHeight + BottomBarLift)
                                 }
                             )
                     ) {
-                        MainScreen(viewModel = viewModel)
+                        MainScreen(viewModel = viewModel, topInset = appInsets.top)
                     }
-                1 -> SettingsScreen(viewModel = viewModel)
-                else -> AboutScreen(onOpenChangelog = { showChangelog.value = true })
+                1 -> SettingsScreen(viewModel = viewModel, appInsets = appInsets)
+                else -> AboutScreen(
+                    onOpenChangelog = {
+                        showDeveloperNote.value = false
+                        showChangelog.value = true
+                    },
+                    onOpenDeveloperNote = {
+                        showChangelog.value = false
+                        showDeveloperNote.value = true
+                    },
+                    appInsets = appInsets,
+                )
             }
         }
 
@@ -616,12 +625,15 @@ fun XenoPowerApp(usbAttachEvents: MutableStateFlow<Boolean>) {
             // no scrim of its own: this transparent layer eats taps meant for
             // the pages and closes the menu. The chrome is composed after it, so
             // the bar and the action discs stay on top and remain clickable.
-            //
             // Back: NexioUI's menu registers its own predictive-back hook, but
             // that needs a navigation owner this host does not provide, so the
             // system back would simply fall through and leave the card up.
-            BackHandler(enabled = showChartTune) { showChartTune = false }
-
+            NavigationBackHandlerFor(
+                enabled = showChartTune,
+                onBackCompleted = { showChartTune = false },
+                onBackCancelled = { },
+            )
+            //
             if (showChartTune) {
                 Box(
                     modifier = Modifier
@@ -630,6 +642,9 @@ fun XenoPowerApp(usbAttachEvents: MutableStateFlow<Boolean>) {
                             interactionSource = remember { MutableInteractionSource() },
                             indication = null
                         ) { showChartTune = false }
+                        // Touch-only click-away layer: not an app action, so it
+                        // must not become an unlabeled button for TalkBack.
+                        .clearAndSetSemantics {}
                 )
             }
 
@@ -654,7 +669,7 @@ fun XenoPowerApp(usbAttachEvents: MutableStateFlow<Boolean>) {
 
             // No entrance choreography on a cold start: when the quick-settings
             // switch is already on, the bar is born in its shifted slot and the
-            // disc is born visible — animateDpAsState and rememberTransition
+            // disc is born visible — animateDpAsState and animateFloatAsState
             // both start at their target, so nothing slides or fades on launch
             // (user request). The slide and fade still run for runtime changes:
             // toggling the switch, or swiping away from the home page.
@@ -663,11 +678,11 @@ fun XenoPowerApp(usbAttachEvents: MutableStateFlow<Boolean>) {
             }
             tuneChromeVisible.targetState =
                 currentPage == 0 && AppSettings.chartTuneButtonEnabled
-            val discScale by rememberTransition(tuneChromeVisible, label = "tuneChrome")
-                .animateFloat(
-                    transitionSpec = { tween(durationMillis = DiscFadeMillis) },
-                    label = "discScale"
-                ) { if (it) 1f else 0.6f }
+            val discScale by animateFloatAsState(
+                targetValue = if (tuneChromeVisible.targetState) 1f else 0.6f,
+                animationSpec = XenoMotion.ControlSpring,
+                label = "discScale"
+            )
 
             // The portrait bar shares its bottom row with the chart-tune disc on
             // the home page: the disc sits one action gap off the capsule's end,
@@ -677,7 +692,7 @@ fun XenoPowerApp(usbAttachEvents: MutableStateFlow<Boolean>) {
             // page-change beat as the disc's fade, so they read as one motion.
             val barRowOffset by animateDpAsState(
                 targetValue = if (currentPage == 0 && AppSettings.chartTuneButtonEnabled) -(RailActionGap + BottomBarHeight) / 2 else 0.dp,
-                animationSpec = tween(durationMillis = 250),
+                animationSpec = XenoMotion.BarOffsetSpring,
                 label = "barRowOffset"
             )
 
@@ -690,13 +705,14 @@ fun XenoPowerApp(usbAttachEvents: MutableStateFlow<Boolean>) {
             // grey instead of fading the teal (which read as "still active,
             // just dim"). Colours stay opaque — the library applies the glass
             // alpha itself.
-            val barTint = AppColors.barColor()
-            val connectTint = AppColors.connectButtonColor()
-            val disabledTintSurface = MaterialTheme.colorScheme.onSurface
+            val colors = XenoTheme.colors
+            val barTint = colors.bar
+            val connectTint = colors.connectButton
+            val disabledTintSurface = NexioTheme.colorScheme.onSurface
                 .copy(alpha = 0.12f)
-                .compositeOver(MaterialTheme.colorScheme.surface)
-            val disabledContentTint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
-            val unselectedIconTint = AppColors.buttonTextColor()
+                .compositeOver(NexioTheme.colorScheme.surface)
+            val disabledContentTint = NexioTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+            val unselectedIconTint = colors.buttonText
 
             val barScope = rememberCoroutineScope()
 
@@ -710,10 +726,7 @@ fun XenoPowerApp(usbAttachEvents: MutableStateFlow<Boolean>) {
                     ) {
                         pagerState.animateScrollToPage(
                             target,
-                            animationSpec = spring(
-                                dampingRatio = Spring.DampingRatioNoBouncy,
-                                stiffness = Spring.StiffnessMedium
-                            )
+                            animationSpec = XenoMotion.ControlSpring
                         )
                     }
                 }
@@ -731,8 +744,9 @@ fun XenoPowerApp(usbAttachEvents: MutableStateFlow<Boolean>) {
                 Box(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
+                        .zIndex(navChromeZIndex)
                         .padding(bottom = BottomBarLift)
-                        .windowInsetsPadding(BottomBarInset)
+                        .windowInsetsPadding(bottomBarInset(appInsets))
                         .width(RailLength)
                         .offset(x = if (isPhoneLandscape) 0.dp else barRowOffset)
                 ) {
@@ -761,7 +775,7 @@ fun XenoPowerApp(usbAttachEvents: MutableStateFlow<Boolean>) {
                         iconColor = unselectedIconTint,
                         // The current tab wears the accent, the rest the muted
                         // 78% label colour — the pre-migration emphasis.
-                        selectedIconColor = AppColors.linkColor(),
+                        selectedIconColor = colors.accent,
                     )
                 }
             } else {
@@ -772,24 +786,24 @@ fun XenoPowerApp(usbAttachEvents: MutableStateFlow<Boolean>) {
                 // clear it through the fixed RailPageStart gutter — no panel
                 // expand/collapse machinery any more.
 
-                val circleTint = AppColors.buttonTextColor()
-                val accentTint = MaterialTheme.colorScheme.primary
+                val circleTint = colors.buttonText
+                val accentTint = NexioTheme.colorScheme.primary
                 // Mirror the portrait record pill: the disc cross-fades its
                 // base to the same red glass (62% toward E53935) and paints its
                 // icon white while a measurement runs.
                 val recordTransition by animateFloatAsState(
                     targetValue = if (isRecording) 1f else 0f,
-                    animationSpec = tween(durationMillis = 500),
+                    animationSpec = XenoMotion.RecordFloatSpring,
                     label = "railRecordTransition"
                 )
                 val recordIconTint by animateColorAsState(
-                    targetValue = if (isRecording) Color.White else circleTint,
-                    animationSpec = tween(durationMillis = 500),
+                    targetValue = if (isRecording) colors.recordingContent else circleTint,
+                    animationSpec = XenoMotion.RecordColorSpring,
                     label = "railRecordIconTint"
                 )
                 val recordTintColor = lerp(
                     barTint,
-                    Color(0xFFE53935),
+                    colors.recordingAccent,
                     0.62f * recordTransition
                 )
 
@@ -806,8 +820,8 @@ fun XenoPowerApp(usbAttachEvents: MutableStateFlow<Boolean>) {
                     show = showClearDialog,
                     onDismissRequest = { showClearDialog = false },
                     title = clearTitle,
-                    titleColor = if (AppColors.isDarkTheme()) AppColors.menuSummaryColor() else Color(0xFF00566B),
-                    fill = CustomizeFill(AppColors.barColor().copy(alpha = 0.58f)),
+                    titleColor = colors.dialogTitle,
+                    fill = CustomizeFill(colors.bar.copy(alpha = 0.58f)),
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
@@ -817,12 +831,12 @@ fun XenoPowerApp(usbAttachEvents: MutableStateFlow<Boolean>) {
                             text = cancelLabel,
                             onClick = { showClearDialog = false },
                             modifier = Modifier.weight(1f),
-                            textColor = AppColors.menuTitleColor(),
+                            textColor = colors.menuTitle,
                             // 深色玻璃上 Black@0.10 比弹窗底还暗，按钮沉进玻璃里；
                             // 深色档翻成 White@0.14 让面从暗底上浮出来，浅色档维持原样。
                             colors = ButtonDefaults.textButtonColors(
-                                color = if (AppColors.isDarkTheme()) Color.White else Color.Black,
-                                alpha = if (AppColors.isDarkTheme()) 0.14f else 0.10f,
+                                color = colors.cancelButtonGlass,
+                                alpha = if (colors.isDark) 0.14f else 0.10f,
                             ),
                         )
                         FlatTextButton(
@@ -832,9 +846,9 @@ fun XenoPowerApp(usbAttachEvents: MutableStateFlow<Boolean>) {
                                 viewModel.clearWaveform()
                             },
                             modifier = Modifier.weight(1f),
-                            textColor = Color.White,
+                            textColor = colors.onDestructiveAction,
                             colors = ButtonDefaults.textButtonColors(
-                                color = Color(0xFFE53935),
+                                color = colors.destructiveAction,
                                 alpha = 1f,
                             ),
                         )
@@ -853,6 +867,7 @@ fun XenoPowerApp(usbAttachEvents: MutableStateFlow<Boolean>) {
                 // children keeps every gap inside the animated measurement.
                 Column(
                     modifier = Modifier
+                        .zIndex(navChromeZIndex)
                         .then(
                             // The dock side: start edge (left) by default,
                             // end edge (right) when the rail is mirrored.
@@ -866,7 +881,7 @@ fun XenoPowerApp(usbAttachEvents: MutableStateFlow<Boolean>) {
                                     .padding(start = RailPageGutter)
                             }
                         )
-                        .windowInsetsPadding(RailTopInset)
+                        .windowInsetsPadding(railTopInset(appInsets))
                         .graphicsLayer {
                             // The dock-switch flight: slide out through the
                             // occupied edge (leg 1), then in through the new
@@ -887,10 +902,18 @@ fun XenoPowerApp(usbAttachEvents: MutableStateFlow<Boolean>) {
                     // anchor; the panel seed hangs on it.
                     AnimatedVisibility(
                         visible = currentPage == 0 && AppSettings.chartTuneButtonEnabled,
-                        enter = fadeIn() + expandVertically() +
-                            scaleIn(initialScale = 0.6f),
-                        exit = fadeOut() + shrinkVertically() +
-                            scaleOut(targetScale = 0.6f)
+                        enter = fadeIn(XenoMotion.FadeInSpec) +
+                            expandVertically(XenoMotion.SizeSpring) +
+                            scaleIn(
+                                animationSpec = XenoMotion.ControlSpring,
+                                initialScale = 0.6f,
+                            ),
+                        exit = fadeOut(XenoMotion.FadeOutSpec) +
+                            shrinkVertically(XenoMotion.SizeSpring) +
+                            scaleOut(
+                                animationSpec = XenoMotion.ControlSpring,
+                                targetScale = 0.6f,
+                            )
                     ) {
                         // The glass disc is gone: the dropdown menu's own ball
                         // (hosted full-screen below) now lives on this slot —
@@ -969,7 +992,7 @@ fun XenoPowerApp(usbAttachEvents: MutableStateFlow<Boolean>) {
                         backdrop = railGlassBackdrop,
                         fillColor = barTint.copy(alpha = 0.58f),
                         iconColor = unselectedIconTint,
-                        selectedIconColor = AppColors.linkColor(),
+                        selectedIconColor = colors.accent,
                     )
                 }
             } // else (isLandscape XenoRail)
@@ -989,7 +1012,7 @@ fun XenoPowerApp(usbAttachEvents: MutableStateFlow<Boolean>) {
                 // settled; that removed the blink but split the choreography in
                 // two — the bar parked in its shifted slot, then the disc showed
                 // up. The blink was the old spring's 2-frame snap, which
-                // [DiscFadeMillis] now spends as a real 250ms fade, so waiting
+                // [XenoMotion.DiscFadeMillis] now spends as a real 250ms fade, so waiting
                 // for the swipe is no longer needed to hide it.
                 AnimatedVisibility(
                     visibleState = tuneChromeVisible,
@@ -998,11 +1021,11 @@ fun XenoPowerApp(usbAttachEvents: MutableStateFlow<Boolean>) {
                     // its bounds feed the host's anchor: scaling it would make
                     // onGloballyPositioned report a moving rect and drag the
                     // ball along with the transition.
-                    enter = fadeIn(tween(DiscFadeMillis)),
-                    exit = fadeOut(tween(DiscFadeMillis)),
+                    enter = fadeIn(XenoMotion.FadeInSpec),
+                    exit = fadeOut(XenoMotion.FadeOutSpec),
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
-                        .windowInsetsPadding(BottomBarInset)
+                        .windowInsetsPadding(bottomBarInset(appInsets))
                         // The shadow padding below grows the content by one
                         // ShadowRoom on every side; because the box is bottom
                         // aligned that lifts the disc by exactly that much.
@@ -1059,20 +1082,20 @@ fun XenoPowerApp(usbAttachEvents: MutableStateFlow<Boolean>) {
                 }
             }
 
-            // The chart-tune menu: NexioUI 0.1.6's MorphDropdownMenu, straight
-            // from the locally built library (settings.gradle.kts swaps the
-            // JitPack artifact for ../NexioUI-0.1.6, which carries this
-            // project's ballSize / triggerIconTint / colors additions — a
-            // native 60dp ball needs no scale-compensation layers). Its ball IS
-            // the trigger — collapsed it is the glass ball on the disc's old
-            // slot; open, the same node grows into the panel (upward here,
-            // since the slot sits at the bottom), and each row drills into a
-            // second-level option list that folds back on selection.
-            // Hosted by a full-screen box and pinned onto the slot's rect: the
-            // node can neither lay out the panel nor receive taps on it without
-            // that host.
+            // The chart-tune menu: NexioUI's MorphDropdownMenu, straight from
+            // the locally built library (settings.gradle.kts swaps the artifact
+            // for the project fork, which carries this project's ballSize /
+            // triggerIconTint / colors additions — a native ball needs no
+            // scale-compensation layers). Its ball IS the trigger — collapsed
+            // it is the glass ball on the disc's old slot; open, the same node
+            // grows into the panel (upward here, since the slot sits at the
+            // bottom), and each row drills into a second-level option list that
+            // folds back on selection. Hosted by a full-screen box and pinned
+            // onto the slot's rect: the node can neither lay out the panel nor
+            // receive taps on it without that host.
             AnimatedVisibility(
                 visibleState = tuneChromeVisible,
+                modifier = Modifier.zIndex(chartTuneZIndex),
                 // The old disc's entrance/exit, restored: a 250ms fade while
                 // the whole layer grows from 0.6. The grow is what makes the
                 // ball slide in from the bar's right cap as the capsule makes
@@ -1083,8 +1106,8 @@ fun XenoPowerApp(usbAttachEvents: MutableStateFlow<Boolean>) {
                 // on root-sized state that isn't measured on the first frame
                 // (an earlier attempt pinned the pivot there and the ball flew
                 // in from off its slot).
-                enter = fadeIn(tween(DiscFadeMillis)),
-                exit = fadeOut(tween(DiscFadeMillis)),
+                enter = fadeIn(XenoMotion.FadeInSpec),
+                exit = fadeOut(XenoMotion.FadeOutSpec),
             ) {
                 Box(
                     Modifier
@@ -1094,6 +1117,10 @@ fun XenoPowerApp(usbAttachEvents: MutableStateFlow<Boolean>) {
                     MorphDropdownMenu(
                         show = showChartTune,
                         onDismiss = { showChartTune = false },
+                        fraction = chartTuneFraction,
+                        // Sample the same page layer as the bar so the menu
+                        // keeps SoftGlass' real blur and refraction instead of
+                        // flattening into a solid tinted slab.
                         backdrop = barGlassBackdrop,
                         ballSize = if (isLandscape) RailThickness else BottomBarHeight,
                         expandUpward = !isLandscape,
@@ -1168,13 +1195,13 @@ fun XenoPowerApp(usbAttachEvents: MutableStateFlow<Boolean>) {
                         // palette): the library's dark defaults render white-gray
                         // text that doesn't read as the same menu as light mode.
                         val menuColors = DropdownColors(
-                            contentColor = AppColors.menuTitleColor(),
-                            summaryColor = AppColors.menuSummaryColor(),
+                            contentColor = colors.menuTitle,
+                            summaryColor = colors.menuSummary,
                             containerColor = Color.Transparent,
-                            selectedContentColor = AppColors.menuSummaryColor(),
-                            selectedSummaryColor = AppColors.menuSummaryColor(),
+                            selectedContentColor = colors.menuSummary,
+                            selectedSummaryColor = colors.menuSummary,
                             selectedContainerColor = Color.Transparent,
-                            selectedIndicatorColor = AppColors.menuSummaryColor(),
+                            selectedIndicatorColor = colors.menuSummary,
                         )
                         val scaleAutoLabel = stringResource(R.string.chart_scale_auto)
                         val scaleFullLabel = stringResource(R.string.chart_scale_full_range)
@@ -1197,8 +1224,6 @@ fun XenoPowerApp(usbAttachEvents: MutableStateFlow<Boolean>) {
                                     selected = AppSettings.chartScaleMode == ChartScaleMode.AUTO,
                                     colors = menuColors,
                                     onClick = {
-                                        // 选中只更新取值；二级折回一级，父菜单保留，
-                                        // 关闭交给点外部/BACK/切页。
                                         AppSettings.updateChartScaleMode(ChartScaleMode.AUTO)
                                     },
                                 )
@@ -1214,6 +1239,32 @@ fun XenoPowerApp(usbAttachEvents: MutableStateFlow<Boolean>) {
                                 )
                             },
                         )
+                        if (isLandscape) {
+                            val windowLabels = listOf(
+                                stringResource(R.string.chart_landscape_window_8s),
+                                stringResource(R.string.chart_landscape_window_12s),
+                                stringResource(R.string.chart_landscape_window_16s),
+                            )
+                            MorphDropdownMenuItem(
+                                text = stringResource(R.string.chart_landscape_window),
+                                summary = windowLabels[AppSettings.chartLandscapeWindow.ordinal],
+                                colors = menuColors,
+                                children = {
+                                    ChartLandscapeWindow.entries.forEachIndexed { index, window ->
+                                        DropdownSubmenuRow(
+                                            text = windowLabels[index],
+                                            summary = null, icon = null, hasSubmenu = false,
+                                            expanded = false, arrowStartDegrees = 0f,
+                                            selected = AppSettings.chartLandscapeWindow == window,
+                                            colors = menuColors,
+                                            onClick = {
+                                                AppSettings.updateChartLandscapeWindow(window)
+                                            },
+                                        )
+                                    }
+                                },
+                            )
+                        }
                         MorphDropdownMenuItem(
                             text = stringResource(R.string.chart_axis_left),
                             summary = axisLabels[AppSettings.chartAxisLeft],
@@ -1283,78 +1334,213 @@ fun XenoPowerApp(usbAttachEvents: MutableStateFlow<Boolean>) {
                 }
             }
         }
-        } // main-layer wrapper ends; the sheet below must stay outside it
+        } // MainLayerTransition ends; the official page stack stays outside it
 
-        // Release notes page. Last child on purpose: it covers the pager and
-        // the floating bar, so the detail page owns the whole window.
-        // Composed only while it is open, with no transition of its own: the
-        // page pushes itself in from the right edge and reports back once it
-        // has finished sliding out, so opening and the predictive back gesture
-        // are one continuous movement rather than two different animations.
-        ChangelogHost(
-            visible = showChangelog,
-            reveal = changelogReveal,
+        // About subpages. The official stack owns their slide, scrim, parallax,
+        // predictive back gesture and interruption continuation.
+        AboutSubpageNavigationHost(
+            showChangelog = showChangelog,
+            showDeveloperNote = showDeveloperNote,
+            onCloseChangelog = { showChangelog.value = false },
+            onCloseDeveloperNote = { showDeveloperNote.value = false },
             warmWhenAboutShown = pagerState.currentPage == bottomNavItems.lastIndex,
-            onClose = { showChangelog.value = false }
+            mainTransition = mainTransition,
+            appInsets = appInsets,
+        )
+        DialogGlassPrewarmHost(
+            backdrop = dialogGlassBackdrop,
+            backdropFallbackColor = if (!isLandscape) backgroundColor else Color.Unspecified,
         )
     }
     }
 }
 
 /**
- * Mounts the release notes page. Its own composable so that flipping the
- * visibility flag invalidates this and nothing else — see the note where the
- * state is created.
+ * 首次启动后悄悄跑一遍弹窗使用的玻璃效果链，促使 HWUI 提前建立
+ * `blur + RuntimeShader` 管线，避免用户第一次打开弹窗时才编译而掉帧。
  *
- * The page is also composed while the About tab is on screen (a beat after the
- * tab change settles) even though it is closed. Laying its cards out costs
- * ~60ms on this device, and paying that on the tap means the first frame of the
- * opening animation is a stall — which reads as "slow to open" no matter how
- * short the animation is. Composed ahead of time, the tap only has to start the
- * motion. While closed the page sits translated off the right edge and its back
- * handler is disabled, so it neither draws over nor intercepts anything.
+ * 预热状态只在这个小组件里读取，切换时不会让 [XenoPowerApp] 及整个首页重组。
+ * 节点只有 1dp、1% alpha；3 帧后卸载节点，已建立的 shader / 管线缓存由 HWUI
+ * 保留。每个进程只执行一次。
  */
 @Composable
-private fun ChangelogHost(
-    visible: State<Boolean>,
-    reveal: Animatable<Float, AnimationVector1D>,
-    warmWhenAboutShown: Boolean,
-    onClose: () -> Unit
+private fun DialogGlassPrewarmHost(
+    backdrop: GlassBackdrop,
+    backdropFallbackColor: Color,
 ) {
-    var warmed by remember { mutableStateOf(false) }
-    LaunchedEffect(warmWhenAboutShown) {
-        if (warmWhenAboutShown) {
-            // Let the tab's own transition finish first, otherwise the cost
-            // lands as a dropped frame in the page swipe.
-            delay(400)
-            warmed = true
-        } else {
-            warmed = false
+    if (DialogGlassPrewarmSession.warmed) return
+
+    val glassEffectsEnabled = NexioMaterial.glassEffectsEnabled()
+    var warmDialogGlass by remember { mutableStateOf(false) }
+
+    LaunchedEffect(glassEffectsEnabled) {
+        if (!glassEffectsEnabled || DialogGlassPrewarmSession.warmed) {
+            return@LaunchedEffect
         }
+
+        // 先让首页内容和 backdrop 至少完成一帧，避免把预热成本压进首帧。
+        withFrameNanos { }
+        delay(DIALOG_GLASS_PREWARM_DELAY_MS)
+
+        warmDialogGlass = true
+
+        // 让节点完成组合、录制与 HWUI 绘制，再释放节点。
+        repeat(DIALOG_GLASS_PREWARM_FRAMES) {
+            withFrameNanos { }
+        }
+
+        DialogGlassPrewarmSession.warmed = true
+        warmDialogGlass = false
     }
 
-    if (warmed || visible.value) {
-        ChangelogScreen(visible = visible.value, reveal = reveal, onBack = onClose)
+    if (warmDialogGlass) {
+        OverlayDialogGlassPrewarm(
+            backdrop = backdrop,
+            fill = CustomizeFill(
+                XenoTheme.colors.bar.copy(alpha = 0.58f)
+            ),
+            backdropFallbackColor = backdropFallbackColor,
+            modifier = Modifier
+                .size(1.dp)
+                .graphicsLayer { alpha = DIALOG_GLASS_PREWARM_ALPHA },
+        )
     }
 }
 
 /**
- * How far the main layer slides aside while the release-notes sheet travels
- * over it, as a fraction of the sheet's own travel — lifted from the schedule
- * app's page transition (`NAV_PARALLAX`). The sheet moves one-to-one with the
- * gesture; the page it covers follows at a quarter of that speed, which is
- * what makes the push read as two layers at different depths rather than one
- * sheet sliding over a frozen screen.
+ * Mounts the About subpages (release notes and the developer's note) through
+ * NexioNavStack. Its own composable so that flipping a visibility flag
+ * invalidates this and nothing else — see the note where the states are
+ * created.
+ *
+ * The changelog is also pre-composed while the About tab is on screen (a beat
+ * after the tab change settles) even though it is closed. Laying its cards out
+ * costs ~60ms on this device, and paying that on the tap would stall the first
+ * frame of the opening animation. movableContentOf moves that pre-composed
+ * subtree into the stack without rebuilding it; while parked it stays
+ * off-screen and hidden from accessibility.
  */
-private const val ChangelogParallax = 0.24f
+@Composable
+private fun AboutSubpageNavigationHost(
+    showChangelog: State<Boolean>,
+    showDeveloperNote: State<Boolean>,
+    onCloseChangelog: () -> Unit,
+    onCloseDeveloperNote: () -> Unit,
+    warmWhenAboutShown: Boolean,
+    mainTransition: NavTransitionState,
+    appInsets: AppWindowInsets,
+) {
+    val activeRoute: AboutSubpageRoute? = when {
+        showDeveloperNote.value -> DeveloperNoteRoute
+        showChangelog.value -> ChangelogRoute
+        else -> null
+    }
+    val visible = activeRoute != null
+    val routes = remember(activeRoute) {
+        if (activeRoute != null) listOf(activeRoute) else emptyList()
+    }
+    val direction = if (visible) NavStackDirection.Push else NavStackDirection.Pop
+    val screenCornerRadii = rememberScreenCornerRadiiPx()
 
-/**
- * Fade of the portrait chart-tune disc — the same 250ms as the bar's slide
- * (`barRowOffset`), so the capsule moving over and the disc arriving read as
- * one gesture. The default spring finished in ~2 frames, which on 60dp of
- * glass with a ring shadow looked like a blink rather than an arrival.
- */
-private const val DiscFadeMillis = 250
+    var lastPoppedRoute by remember { mutableStateOf<AboutSubpageRoute?>(null) }
+    var overlayActive by remember { mutableStateOf(false) }
+    var warmed by remember { mutableStateOf(false) }
+
+    // Activity recreation can restore the route while NexioNavStack starts
+    // fully settled. Keep the shared main-layer state on the same endpoint so
+    // closing the restored page still runs the matching parallax return.
+    LaunchedEffect(Unit) {
+        if (visible) mainTransition.snapTo(1f)
+    }
+
+    // Clear the parked copy in the same snapshot as the close request. The
+    // official stack immediately recomposes its outgoing layer, so waiting for
+    // LaunchedEffect below would call the same movable content twice for a
+    // frame, failing Compose's single-parent invariant.
+    val closeSubpage: () -> Unit = {
+        lastPoppedRoute = activeRoute
+        warmed = false
+        when (activeRoute) {
+            ChangelogRoute -> onCloseChangelog()
+            DeveloperNoteRoute -> onCloseDeveloperNote()
+            null -> Unit
+        }
+    }
+    val latestInsets = rememberUpdatedState(appInsets)
+    val latestClose = rememberUpdatedState(closeSubpage)
+    val changelogContent = remember {
+        movableContentOf {
+            ChangelogScreen(
+                appInsets = latestInsets.value,
+                onBack = { latestClose.value() },
+            )
+        }
+    }
+    val developerNoteContent = remember {
+        movableContentOf {
+            DeveloperNoteScreen(
+                appInsets = latestInsets.value,
+                onBack = { latestClose.value() },
+            )
+        }
+    }
+
+    LaunchedEffect(warmWhenAboutShown, visible, overlayActive) {
+        if (!warmWhenAboutShown || visible || overlayActive) {
+            warmed = false
+        } else {
+            // Let the page transition finish before paying the pre-warm layout
+            // cost, so it never lands in the visible motion.
+            delay(XenoMotion.ChangelogWarmDelayMillis.toLong())
+            warmed = true
+        }
+    }
+
+    val stackContent: @Composable (String, AboutSubpageRoute) -> Unit = remember {
+        { _, route ->
+            when (route) {
+                ChangelogRoute -> changelogContent()
+                DeveloperNoteRoute -> developerNoteContent()
+            }
+        }
+    }
+
+    NexioNavStack(
+        routes = routes,
+        current = activeRoute,
+        direction = direction,
+        lastPopped = if (activeRoute == null) lastPoppedRoute else null,
+        routeKey = { route ->
+            when (route) {
+                ChangelogRoute -> "changelog"
+                DeveloperNoteRoute -> "developer-note"
+            }
+        },
+        mainTransition = mainTransition,
+        screenCornerRadii = screenCornerRadii,
+        config = XenoMotion.ChangelogNavConfig,
+        onOverlayActivityChanged = { overlayActive = it },
+        onBack = closeSubpage,
+        content = stackContent,
+    )
+
+    // Exactly one movable-content call is active at a time. Once the stack is
+    // empty, the same pre-composed changelog parks just off the right edge.
+    if (warmed && activeRoute == null && !overlayActive) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer { translationX = size.width }
+                .clearAndSetSemantics {}
+        ) {
+            changelogContent()
+        }
+    }
+}
+
+private sealed interface AboutSubpageRoute
+private object ChangelogRoute : AboutSubpageRoute
+private object DeveloperNoteRoute : AboutSubpageRoute
 
 /**
  * One action circle hanging above the landscape rail (and the portrait
@@ -1397,6 +1583,7 @@ private fun RailActionButton(
         fill = CustomizeFill(fillColor),
         enabled = enabled,
         performHapticFeedback = true,
+        // Rail 圆盘不参与融球：关闭与侧栏玻璃/相邻圆盘的液态融合。
+        melt = false,
     )
 }
-

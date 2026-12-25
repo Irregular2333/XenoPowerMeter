@@ -2,14 +2,11 @@ package com.irregular.xenopowermeter.ui.main
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material.icons.Icons
@@ -45,6 +42,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.TextUnitType
 import androidx.compose.ui.unit.dp
@@ -59,6 +57,7 @@ import com.haooz.nexioui.button.FlatTextButton
 import com.haooz.nexioui.interaction.InteractiveHighlight
 import com.haooz.nexioui.material.NexioMaterial
 import com.haooz.nexioui.overlaydialog.OverlayDialog
+import com.haooz.nexioui.text.NexioText
 import com.haooz.softglass.backdrop.GlassBackdrop
 import com.haooz.softglass.backdrop.GlassEffectScope
 import com.haooz.softglass.backdrop.backdrops.rememberCanvasBackdrop
@@ -73,18 +72,25 @@ import com.haooz.softglass.glass.applySoftGlassLive
 import com.haooz.softglass.shape.ContinuousCapsule
 import com.haooz.softglass.shape.ContinuousRoundedRectangle
 import com.irregular.xenopowermeter.ui.isTabletLandscape
-import com.irregular.xenopowermeter.ui.theme.AppColors
 import com.irregular.xenopowermeter.viewmodel.WaveformViewModel
 import com.irregular.xenopowermeter.ui.glassDragTransform
+import com.haooz.nexioui.theme.NexioTheme
+import com.irregular.xenopowermeter.ui.theme.XenoMotion
+import com.irregular.xenopowermeter.ui.theme.XenoTheme
 
 @Composable
-fun MainScreen(viewModel: WaveformViewModel) {
+fun MainScreen(
+    viewModel: WaveformViewModel,
+    topInset: Dp,
+) {
     val isConnected by viewModel.isConnected.collectAsState()
     val isRecording by viewModel.recorder.isRecording.collectAsState()
     val isLandscape = isTabletLandscape()
+    val landscapeChartWindow = AppSettings.chartLandscapeWindow
+    val statusBarTop = topInset
 
-    LaunchedEffect(isLandscape) {
-        viewModel.setOrientation(isLandscape)
+    LaunchedEffect(isLandscape, landscapeChartWindow) {
+        viewModel.setOrientation(isLandscape, landscapeChartWindow)
     }
 
     // Sampling source for the value card and the three action pills. The
@@ -97,7 +103,7 @@ fun MainScreen(viewModel: WaveformViewModel) {
     // landscape the extended record node never reached the screen edge anyway
     // (the page is narrower than the screen by the rail insets), so the
     // grey-block class of bugs is impossible by construction.
-    val pageBgColorState = rememberUpdatedState(MaterialTheme.colorScheme.background)
+    val pageBgColorState = rememberUpdatedState(NexioTheme.colorScheme.background)
     val pageFlatOnDraw: DrawScope.() -> Unit = remember {
         {
             drawContext.canvas.nativeCanvas.drawColor(
@@ -112,7 +118,7 @@ fun MainScreen(viewModel: WaveformViewModel) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(MaterialTheme.colorScheme.background)
+                .background(NexioTheme.colorScheme.background)
         )
         // In landscape the pager page already reserves the rail and applies the
         // shared gutters (MainActivity → RailPageStart), so the screen must not
@@ -122,8 +128,12 @@ fun MainScreen(viewModel: WaveformViewModel) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .statusBarsPadding()
-                .padding(start = edgeGutter, end = edgeGutter, top = 4.dp, bottom = 8.dp)
+                .padding(
+                    start = edgeGutter,
+                    end = edgeGutter,
+                    top = statusBarTop + 4.dp,
+                    bottom = 8.dp
+                )
         ) {
             // ValuePanel and WaveformChart collect their own high-frequency
             // state (1Hz values / 4Hz waveform) internally, so those updates
@@ -171,6 +181,7 @@ fun MainScreen(viewModel: WaveformViewModel) {
 @Composable
 private fun GlassPill(
     onClick: () -> Unit,
+    onClickLabel: String,
     tint: Color,
     backdrop: GlassBackdrop,
     modifier: Modifier = Modifier,
@@ -179,17 +190,18 @@ private fun GlassPill(
 ) {
     val animationScope = rememberCoroutineScope()
     val haptic = LocalHapticFeedback.current
-    val isDark = AppColors.isDarkTheme()
+    val colors = XenoTheme.colors
+    val isDark = colors.isDark
     val surfaceTint = when {
         enabled -> tint
-        isDark -> lerp(tint, Color.Black, 0.25f)
+        isDark -> lerp(tint, colors.glassDisabledBlend, 0.25f)
         // Opaque on purpose: the glass fill treats the colour as paint and
         // drops its alpha, so a 12%-black tint would land as solid graphite.
         // Composite it over the page first — the same light gray the old
         // disabled container showed.
-        else -> MaterialTheme.colorScheme.onSurface
+        else -> NexioTheme.colorScheme.onSurface
             .copy(alpha = 0.12f)
-            .compositeOver(MaterialTheme.colorScheme.background)
+            .compositeOver(NexioTheme.colorScheme.background)
     }
     val isDarkState = rememberUpdatedState(isDark)
     val highlight = remember(animationScope) {
@@ -230,31 +242,30 @@ private fun GlassPill(
     val onDrawSurface: DrawScope.() -> Unit = remember(surfaceTint, highlight) {
         {
             drawRect(surfaceTint)
-            drawRect(Color.Black.copy(alpha = 0.03f * highlight.pressProgress))
+            drawRect(colors.glassPressHighlight.copy(alpha = 0.03f * highlight.pressProgress))
         }
     }
-    val surface = remember(backdrop, shapeBlock, effects, effectsOn, onDrawSurface) {
-        Modifier.drawBackdrop(
-            backdrop = backdrop,
-            shadow = null,
-            shape = shapeBlock,
-            effects = effects,
-            onDrawSurface = if (effectsOn) null else onDrawSurface,
-            // The press scale and the drag stretch ride the glass layer, so the
-            // pill and its label deform as one piece.
-            layerBlock = {
-                val drag = glassDragTransform(
-                    width = size.width,
-                    height = size.height,
-                    pressProgress = highlight.pressProgress,
-                    offset = highlight.offset,
-                    density = this,
-                )
-                scaleX = drag.scaleX
-                scaleY = drag.scaleY
-            },
-        )
-    }
+    // drawBackdrop is @Composable — call directly, never wrap in remember.
+    val surface = Modifier.drawBackdrop(
+        backdrop = backdrop,
+        shadow = null,
+        shape = shapeBlock,
+        effects = effects,
+        onDrawSurface = if (effectsOn) null else onDrawSurface,
+        // The press scale and the drag stretch ride the glass layer, so the
+        // pill and its label deform as one piece.
+        layerBlock = {
+            val drag = glassDragTransform(
+                width = size.width,
+                height = size.height,
+                pressProgress = highlight.pressProgress,
+                offset = highlight.offset,
+                density = this,
+            )
+            scaleX = drag.scaleX
+            scaleY = drag.scaleY
+        },
+    )
     val interactionSource = remember { MutableInteractionSource() }
     Box(
         modifier = modifier
@@ -282,6 +293,7 @@ private fun GlassPill(
                     interactionSource = interactionSource,
                     indication = null,
                     enabled = enabled,
+                    onClickLabel = onClickLabel,
                     role = Role.Button,
                     onClick = {
                         haptic.performHapticFeedback(HapticFeedbackType.Confirm)
@@ -314,6 +326,7 @@ private fun GlassPill(
     }
 }
 
+
 @Composable
 fun ControlBar(
     isConnected: Boolean,
@@ -324,14 +337,18 @@ fun ControlBar(
     onToggleRecording: () -> Unit,
     onClear: () -> Unit
 ) {
-    val barColor = AppColors.barColor()
-    val buttonTextColor = AppColors.buttonTextColor()
-    val connectButtonColor = AppColors.connectButtonColor()
+    val colors = XenoTheme.colors
+    val barColor = colors.bar
+    val buttonTextColor = colors.buttonText
+    val connectButtonColor = colors.connectButton
 
     @Composable
     fun ConnectButton(modifier: Modifier = Modifier) {
         GlassPill(
             onClick = { if (isConnected) onDisconnect() else onConnect() },
+            onClickLabel = stringResource(
+                if (isConnected) R.string.disconnect else R.string.connect
+            ),
             tint = connectButtonColor,
             backdrop = backdrop,
             modifier = modifier
@@ -352,13 +369,14 @@ fun ControlBar(
         // an instant swap.
         val transition by animateFloatAsState(
             targetValue = if (isRecording) 1f else 0f,
-            animationSpec = tween(durationMillis = 500),
+            animationSpec = XenoMotion.RecordFloatSpring,
             label = "recordColorTransition"
         )
-        val pillTint = lerp(barColor, lerp(barColor, Color(0xFFE53935), 0.62f), transition)
+        val recordingAccent = colors.recordingAccent
+        val pillTint = lerp(barColor, lerp(barColor, recordingAccent, 0.62f), transition)
         val contentColor by animateColorAsState(
-            targetValue = if (isRecording) Color.White else buttonTextColor,
-            animationSpec = tween(durationMillis = 500),
+            targetValue = if (isRecording) colors.recordingContent else buttonTextColor,
+            animationSpec = XenoMotion.RecordColorSpring,
             label = "recordContentColor"
         )
         val content: @Composable RowScope.() -> Unit = {
@@ -372,6 +390,9 @@ fun ControlBar(
         }
         GlassPill(
             onClick = onToggleRecording,
+            onClickLabel = stringResource(
+                if (isRecording) R.string.stop else R.string.record
+            ),
             enabled = isConnected,
             tint = pillTint,
             backdrop = backdrop,
@@ -397,8 +418,8 @@ fun ControlBar(
             show = showClearDialog,
             onDismissRequest = { showClearDialog = false },
             title = title,
-            titleColor = if (AppColors.isDarkTheme()) AppColors.menuSummaryColor() else Color(0xFF00566B),
-            fill = CustomizeFill(AppColors.barColor().copy(alpha = 0.58f)),
+                    titleColor = colors.dialogTitle,
+            fill = CustomizeFill(colors.bar.copy(alpha = 0.58f)),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
@@ -408,11 +429,11 @@ fun ControlBar(
                     text = cancelLabel,
                     onClick = { showClearDialog = false },
                     modifier = Modifier.weight(1f),
-                textColor = AppColors.menuTitleColor(),
+                textColor = colors.menuTitle,
                 // 深色档 White@0.14：按钮面从暗玻璃上浮出来（见 MainActivity 同款注释）。
                 colors = ButtonDefaults.textButtonColors(
-                    color = if (AppColors.isDarkTheme()) Color.White else Color.Black,
-                    alpha = if (AppColors.isDarkTheme()) 0.14f else 0.10f,
+                                color = colors.cancelButtonGlass,
+                    alpha = if (colors.isDark) 0.14f else 0.10f,
                 ),
                 )
                 FlatTextButton(
@@ -422,9 +443,9 @@ fun ControlBar(
                         onClear()
                     },
                     modifier = Modifier.weight(1f),
-                    textColor = Color.White,
+                    textColor = colors.onDestructiveAction,
                     colors = ButtonDefaults.textButtonColors(
-                        color = Color(0xFFE53935),
+                            color = colors.destructiveAction,
                         alpha = 1f,
                     ),
                 )
@@ -433,6 +454,7 @@ fun ControlBar(
 
         GlassPill(
             onClick = { showClearDialog = true },
+            onClickLabel = stringResource(R.string.clear_waveform),
             enabled = !isRecording,
             tint = barColor,
             backdrop = backdrop,
@@ -518,7 +540,7 @@ private fun GlassReadingCard(
     fallbackColor: Color,
     content: @Composable () -> Unit,
 ) {
-    val isDark = AppColors.isDarkTheme()
+    val isDark = XenoTheme.colors.isDark
     // 全宽大面板用大基调（与底栏一致）；填充即补偿后的卡片色，读数的对比度不变。
     // 边缘高光由 softglass 材质着色器自己画，无需额外描边参数。
     val style = remember(isDark, tint) {
@@ -530,7 +552,7 @@ private fun GlassReadingCard(
     }
     val glassBlurDp = NexioMaterial.glassBlurDp()
     val effectsOn = NexioMaterial.glassEffectsEnabled()
-    val shape = remember { RoundedCornerShape(12.dp) }
+    val shape = remember { ContinuousRoundedRectangle(12.dp) }
     val shapeBlock: () -> Shape = remember(shape) { { shape } }
     val effects: GlassEffectScope.() -> Unit = remember(glassBlurDp, effectsOn, style) {
         {
@@ -561,15 +583,14 @@ private fun GlassReadingCard(
     }
     Box(
         modifier = modifier.then(
-            remember(backdrop, shapeBlock, effects, effectsOn, onDrawSurface) {
-                Modifier.drawBackdrop(
-                    backdrop = backdrop,
-                    shadow = null,
-                    shape = shapeBlock,
-                    effects = effects,
-                    onDrawSurface = if (effectsOn) null else onDrawSurface,
-                )
-            }
+            // drawBackdrop is @Composable — call directly, never wrap in remember.
+            Modifier.drawBackdrop(
+                backdrop = backdrop,
+                shadow = null,
+                shape = shapeBlock,
+                effects = effects,
+                onDrawSurface = if (effectsOn) null else onDrawSurface,
+            )
         ),
     ) {
         content()
@@ -581,13 +602,14 @@ fun ValuePanel(viewModel: WaveformViewModel, backdrop: GlassBackdrop) {
     val voltage by viewModel.currentVoltage.collectAsState()
     val current by viewModel.currentCurrent.collectAsState()
     val avgPower by viewModel.averagePower.collectAsState()
-    val cardColor = AppColors.cardColor()
-    val labelColor = AppColors.labelColor()
-    val dividerColor = AppColors.dividerColor()
-    val voltageColor = AppColors.voltageColor()
-    val currentColor = AppColors.currentColor()
-    val powerColor = AppColors.powerColor()
-    val avgPowerColor = AppColors.avgPowerColor()
+    val colors = XenoTheme.colors
+    val cardColor = colors.card
+    val labelColor = colors.label
+    val dividerColor = colors.divider
+    val voltageColor = colors.voltage
+    val currentColor = colors.current
+    val powerColor = colors.power
+    val avgPowerColor = colors.avgPower
     val screenWidthDp = LocalConfiguration.current.screenWidthDp
     val isLandscape = isTabletLandscape()
     val valueFontSize = when {
@@ -604,11 +626,11 @@ fun ValuePanel(viewModel: WaveformViewModel, backdrop: GlassBackdrop) {
     val readingPairGap = if (isLandscape) 4.dp else 5.dp
     // Keep the card's original height while compacting the label/value pair.
     val readingColumnHeight = with(LocalDensity.current) {
-        MaterialTheme.typography.bodyLarge.lineHeight.toDp() * 2f
+        24.sp.toDp() * 2f
     }
     GlassReadingCard(
         backdrop = backdrop,
-        tint = AppColors.cardGlassTint(),
+        tint = colors.cardGlassTint,
         fallbackColor = cardColor,
         modifier = Modifier.fillMaxWidth().zIndex(2f),
     ) {
@@ -621,9 +643,9 @@ fun ValuePanel(viewModel: WaveformViewModel, backdrop: GlassBackdrop) {
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(readingPairGap, Alignment.CenterVertically)
             ) {
-                Text(stringResource(R.string.voltage_label), fontSize = labelFontSize, lineHeight = labelFontSize * readingLineHeightMultiplier, color = labelColor, fontWeight = FontWeight.Medium, textAlign = TextAlign.Center)
+                NexioText(stringResource(R.string.voltage_label), fontSize = labelFontSize, lineHeight = labelFontSize * readingLineHeightMultiplier, color = labelColor, fontWeight = FontWeight.Medium, textAlign = TextAlign.Center)
                 if (isLandscape) {
-                    Text(DataConverter.formatVoltage(voltage), fontSize = valueFontSize, lineHeight = valueFontSize * readingLineHeightMultiplier, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace, color = voltageColor, textAlign = TextAlign.Center)
+                    NexioText(DataConverter.formatVoltage(voltage), fontSize = valueFontSize, lineHeight = valueFontSize * readingLineHeightMultiplier, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace, color = voltageColor, textAlign = TextAlign.Center)
                 } else {
                     AutoSizeText(DataConverter.formatVoltage(voltage), maxFontSize = valueFontSize, minFontSize = 8.sp, color = voltageColor, lineHeight = valueFontSize * readingLineHeightMultiplier)
                 }
@@ -634,9 +656,9 @@ fun ValuePanel(viewModel: WaveformViewModel, backdrop: GlassBackdrop) {
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(readingPairGap, Alignment.CenterVertically)
             ) {
-                Text(stringResource(R.string.current_label), fontSize = labelFontSize, lineHeight = labelFontSize * readingLineHeightMultiplier, color = labelColor, fontWeight = FontWeight.Medium, textAlign = TextAlign.Center)
+                NexioText(stringResource(R.string.current_label), fontSize = labelFontSize, lineHeight = labelFontSize * readingLineHeightMultiplier, color = labelColor, fontWeight = FontWeight.Medium, textAlign = TextAlign.Center)
                 if (isLandscape) {
-                    Text(DataConverter.formatCurrent(current), fontSize = valueFontSize, lineHeight = valueFontSize * readingLineHeightMultiplier, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace, color = currentColor, textAlign = TextAlign.Center)
+                    NexioText(DataConverter.formatCurrent(current), fontSize = valueFontSize, lineHeight = valueFontSize * readingLineHeightMultiplier, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace, color = currentColor, textAlign = TextAlign.Center)
                 } else {
                     AutoSizeText(DataConverter.formatCurrent(current), maxFontSize = valueFontSize, minFontSize = 8.sp, color = currentColor, lineHeight = valueFontSize * readingLineHeightMultiplier)
                 }
@@ -647,9 +669,9 @@ fun ValuePanel(viewModel: WaveformViewModel, backdrop: GlassBackdrop) {
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(readingPairGap, Alignment.CenterVertically)
             ) {
-                Text(stringResource(R.string.power_label), fontSize = labelFontSize, lineHeight = labelFontSize * readingLineHeightMultiplier, color = labelColor, fontWeight = FontWeight.Medium, textAlign = TextAlign.Center)
+                NexioText(stringResource(R.string.power_label), fontSize = labelFontSize, lineHeight = labelFontSize * readingLineHeightMultiplier, color = labelColor, fontWeight = FontWeight.Medium, textAlign = TextAlign.Center)
                 if (isLandscape) {
-                    Text(DataConverter.formatPower(voltage * current / 1_000_000f), fontSize = valueFontSize, lineHeight = valueFontSize * readingLineHeightMultiplier, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace, color = powerColor, textAlign = TextAlign.Center)
+                    NexioText(DataConverter.formatPower(voltage * current / 1_000_000f), fontSize = valueFontSize, lineHeight = valueFontSize * readingLineHeightMultiplier, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace, color = powerColor, textAlign = TextAlign.Center)
                 } else {
                     AutoSizeText(DataConverter.formatPower(voltage * current / 1_000_000f), maxFontSize = valueFontSize, minFontSize = 8.sp, color = powerColor, lineHeight = valueFontSize * readingLineHeightMultiplier)
                 }
@@ -660,9 +682,9 @@ fun ValuePanel(viewModel: WaveformViewModel, backdrop: GlassBackdrop) {
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(readingPairGap, Alignment.CenterVertically)
             ) {
-                Text(stringResource(R.string.avg_power_label), fontSize = labelFontSize, lineHeight = labelFontSize * readingLineHeightMultiplier, color = labelColor, fontWeight = FontWeight.Medium, textAlign = TextAlign.Center)
+                NexioText(stringResource(R.string.avg_power_label), fontSize = labelFontSize, lineHeight = labelFontSize * readingLineHeightMultiplier, color = labelColor, fontWeight = FontWeight.Medium, textAlign = TextAlign.Center)
                 if (isLandscape) {
-                    Text(DataConverter.formatPower(avgPower), fontSize = valueFontSize, lineHeight = valueFontSize * readingLineHeightMultiplier, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace, color = avgPowerColor, textAlign = TextAlign.Center)
+                    NexioText(DataConverter.formatPower(avgPower), fontSize = valueFontSize, lineHeight = valueFontSize * readingLineHeightMultiplier, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace, color = avgPowerColor, textAlign = TextAlign.Center)
                 } else {
                     AutoSizeText(DataConverter.formatPower(avgPower), maxFontSize = valueFontSize, minFontSize = 8.sp, color = avgPowerColor, lineHeight = valueFontSize * readingLineHeightMultiplier)
                 }
@@ -717,7 +739,7 @@ private fun AutoSizeText(
             }
             size
         }
-        Text(
+        NexioText(
             text,
             modifier = Modifier,
             fontSize = fontSize,
@@ -738,15 +760,22 @@ fun WaveformChart(
 ) {
     val data by viewModel.waveformData.collectAsState()
     val visibleTimeMs by viewModel.visibleTimeMs.collectAsState()
-    val gridColor = AppColors.gridColor()
-    val axisLabelColor = AppColors.axisLabelColor()
-    val chartBg = AppColors.chartBg()
-    val voltageColor = AppColors.voltageColor()
-    val currentColor = AppColors.currentColor()
-    val powerColor = AppColors.powerColor()
+    val colors = XenoTheme.colors
+    val gridColor = colors.grid
+    val axisLabelColor = colors.axisLabel
+    val chartBg = colors.chartBackground
+    val voltageColor = colors.voltage
+    val currentColor = colors.current
+    val powerColor = colors.power
     val screenWidth = LocalConfiguration.current.screenWidthDp
     val isLandscape = isTabletLandscape()
-    val numTimeTicks = if (isLandscape) 8 else 5
+    // 12 s divides evenly into six 2 s steps; 8 s and 16 s keep eight
+    // steps (1 s and 2 s), so each label lands on a whole second.
+    val numTimeTicks = when {
+        !isLandscape -> 5
+        visibleTimeMs == 12_000L -> 6
+        else -> 8
+    }
 
     // The window rides on the newest sample so the trace scrolls under a fixed
     // "now" at the right edge. A session that was just started has no full
@@ -1005,4 +1034,3 @@ fun WaveformChart(
         }
     }
 }
-

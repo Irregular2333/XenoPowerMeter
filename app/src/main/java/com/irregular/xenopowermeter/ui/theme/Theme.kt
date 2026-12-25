@@ -4,22 +4,31 @@ import android.app.Activity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.lightColorScheme
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.union
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 import com.haooz.nexioui.scaffold.Scaffold as NexioScaffold
+import com.haooz.nexioui.material.NexioMaterial
 import com.haooz.nexioui.theme.NexioDarkColorScheme
 import com.haooz.nexioui.theme.NexioLightColorScheme
 import com.haooz.nexioui.theme.NexioTheme
@@ -29,11 +38,7 @@ import com.haooz.softglass.backdrop.backdrops.layerBackdrop
 import com.haooz.softglass.backdrop.backdrops.rememberLayerBackdrop
 import com.irregular.xenopowermeter.AppSettings
 
-/**
- * The app's theming in one place: the custom palette ([AppColors]), the
- * Material3 theme entry ([XenoPowerMeterTheme]) and the NexioUI bridge theme
- * with its glass sampling scaffold ([AppNexioTheme] / [AppNexioScaffold]).
- */
+/** The app's single theme entry point and its semantic palette. */
 
 private val isDark: Boolean @Composable
     get() = when (AppSettings.colorMode) {
@@ -84,132 +89,200 @@ private val DarkLinkColor = Color(0xFF4DD0E1)
 private val DarkSettingsButtonColor = Color(0xFF2A6A6E)
 private val DarkSettingsButtonTextColor = Color(0xFFE0F5F7)
 
-object AppColors {
-    /** True when the app is currently rendering its dark palette. */
-    @Composable
-    fun isDarkTheme(): Boolean = isDark
+// Shared action/dialog colors. These remain the app's current visual values;
+// the helpers below only give call sites stable, theme-owned names.
+private val DestructiveActionColor = Color(0xFFE53935)
+private val OnDestructiveActionColor = Color.White
+private val DialogTitleLightColor = Color(0xFF00566B)
+private val DialogCancelLightGlassColor = Color.Black
+private val DialogCancelDarkGlassColor = Color.White
 
-    @Composable
-    fun voltageColor() = if (isDark) DarkVoltageColor else LightVoltageColor
+private val MenuTitleLightColor = Color(0xFF262626)
+private val MenuTitleDarkColor = Color(0xFFBFBFBF)
+private val MenuSummaryLightColor = Color(0xFF008799)
+private val MenuSummaryDarkColor = Color(0xFF00C7D5)
+private val CardGlassTintLightColor = Color(0xFFD2F4F8)
+private val CardGlassTintDarkColor = Color(0xFF233D40)
 
-    @Composable
-    fun currentColor() = if (isDark) DarkCurrentColor else LightCurrentColor
+// Navigation glass colors, shared by XenoBottomBar and XenoRail.
+private val LightNavigationGlassFillColor = Color.White
+private val DarkNavigationGlassFillColor = Color(0xFF242424)
+private val LightNavigationSolidSurfaceColor = Color(0xFFFAFAFA)
+private val DarkNavigationSolidSurfaceColor = Color(0xFF242424)
+private val LightNavigationSelectorColor = Color.Black
+private val DarkNavigationSelectorColor = Color.White
+private val LightNavigationActionIconColor = Color.Black
+private val DarkNavigationActionIconColor = Color.White
 
-    @Composable
-    fun powerColor() = if (isDark) DarkPowerColor else LightPowerColor
+// Pure drawing/mask colours. They are stable across themes and intentionally
+// kept explicit so alpha maths at call sites stays readable.
+private val GlassDisabledBlendColor = Color.Black
+private val GlassPressHighlightColor = Color.Black
+private val ScrollFadeMaskColor = Color.White
+private val AboutOverlayTextColor = Color.White
+private val AboutOverlayShadowColor = Color.Black
+private val PageScrimColor = Color.Black
 
-    @Composable
-    fun avgPowerColor() = if (isDark) DarkAvgPowerColor else LightAvgPowerColor
+/**
+ * All app-owned semantic colors. In keeping with the "keep the original
+ * palette" requirement these values are moved verbatim from the former
+ * color helpers; no visual color is changed by the theme migration.
+ */
+@Immutable
+data class XenoPalette(
+    val isDark: Boolean,
+    val dialogTitle: Color,
+    val cancelButtonGlass: Color,
+    val destructiveAction: Color,
+    val onDestructiveAction: Color,
+    val voltage: Color,
+    val current: Color,
+    val power: Color,
+    val avgPower: Color,
+    val bar: Color,
+    val buttonText: Color,
+    val menuTitle: Color,
+    val menuSummary: Color,
+    val connectButton: Color,
+    val card: Color,
+    val cardGlassTint: Color,
+    val label: Color,
+    val divider: Color,
+    val chartBackground: Color,
+    val grid: Color,
+    val axisLabel: Color,
+    val accent: Color,
+    val settingsButton: Color,
+    val settingsButtonText: Color,
+) {
+    val recordingAccent: Color get() = destructiveAction
+    val recordingContent: Color get() = onDestructiveAction
 
-    @Composable
-    fun barColor() = if (isDark) DarkBarColor else LightBarColor
+    val navigationGlassFill: Color
+        get() = if (isDark) DarkNavigationGlassFillColor else LightNavigationGlassFillColor
 
-    @Composable
-    fun buttonTextColor() = if (isDark) DarkButtonTextColor else LightButtonTextColor
+    val navigationSelector: Color
+        get() = if (isDark) {
+            DarkNavigationSelectorColor.copy(alpha = 0.10f)
+        } else {
+            LightNavigationSelectorColor.copy(alpha = 0.06f)
+        }
 
-    /**
-     * 快捷菜单标题：深色档 75% 亮度白 #BFBFBF（纯白 #FFFFFF 在深色面板上刺眼，
-     * 用户要求压暗）；浅色档 85% 黑 #262626（用户逐档试定）。
-     * 摘要/箭头两侧见 [menuSummaryColor]。
-     */
-    @Composable
-    fun menuTitleColor() = if (isDark) Color(0xFFBFBFBF) else Color(0xFF262626)
+    val navigationActionIcon: Color
+        get() = if (isDark) {
+            DarkNavigationActionIconColor.copy(alpha = 0.85f)
+        } else {
+            LightNavigationActionIconColor.copy(alpha = 0.85f)
+        }
 
-    /**
-     * 快捷菜单摘要/箭头/选中色：保持蓝青色相（≈184°）不变，按底色分档求显眼——
-     * 浅色面板 #008799（同色相加深，对白底对比度 3.2→4.3）；
-     * 深色面板 #00C7D5（同色相提亮，对深底更跳）。
-     */
-    @Composable
-    fun menuSummaryColor() = if (isDark) Color(0xFF00C7D5) else Color(0xFF008799)
+    val navigationSolidSurface: Color
+        get() = if (isDark) {
+            DarkNavigationSolidSurfaceColor.copy(alpha = NexioMaterial.solidSurfaceAlpha(0.6f))
+        } else {
+            LightNavigationSolidSurfaceColor.copy(alpha = NexioMaterial.solidSurfaceAlpha(0.5f))
+        }
 
-    @Composable
-    fun connectButtonColor() = if (isDark) DarkConnectButtonColor else LightConnectButtonColor
-
-    @Composable
-    fun cardColor() = if (isDark) DarkCardColor else LightCardColor
-
-    /**
-     * 读数卡的玻璃填充色。软玻璃的填充按固定比例与页面底色复合且不理会传入
-     * alpha，真机实测复合占比 ≈ 0.75（tint 每 +1，面色 +0.75）。按该口径精确
-     * 校准：浅色 = 目标 + (目标 − 未补偿实测)/0.75，深色 = 目标/0.75，玻璃面
-     * 成色与纯 [cardColor] 卡一致。cardColor 若改动需按同口径重校。
-     */
-    @Composable
-    fun cardGlassTint() = if (isDark) Color(0xFF233D40) else Color(0xFFD2F4F8)
-
-    @Composable
-    fun labelColor() = if (isDark) DarkLabelColor else LightLabelColor
-
-    @Composable
-    fun dividerColor() = if (isDark) DarkDividerColor else LightDividerColor
-
-    @Composable
-    fun chartBg() = if (isDark) DarkChartBg else LightChartBg
-
-    @Composable
-    fun gridColor() = if (isDark) DarkGridColor else LightGridColor
-
-    @Composable
-    fun axisLabelColor() = if (isDark) DarkAxisLabelColor else LightAxisLabelColor
-
-    @Composable
-    fun linkColor() = if (isDark) DarkLinkColor else LightLinkColor
-
-    @Composable
-    fun settingsButtonColor() = if (isDark) DarkSettingsButtonColor else LightSettingsButtonColor
-
-    @Composable
-    fun settingsButtonTextColor() = if (isDark) DarkSettingsButtonTextColor else LightSettingsButtonTextColor
+    val glassDisabledBlend: Color get() = GlassDisabledBlendColor
+    val glassPressHighlight: Color get() = GlassPressHighlightColor
+    val scrollFadeMask: Color get() = ScrollFadeMaskColor
+    val aboutOverlayText: Color get() = AboutOverlayTextColor
+    val aboutOverlayShadow: Color get() = AboutOverlayShadowColor
+    val pageScrim: Color get() = PageScrimColor
 }
 
-private val DarkColorScheme = darkColorScheme(
-    primary = Color(0xFF009FAA),
-    secondary = Color(0xFF90CAF9),
-    tertiary = Color(0xFF80CBC4),
-    background = Color(0xFF000000),
-    surface = Color(0xFF1E1E1E),
-    onPrimary = Color.White,
-    onBackground = Color.White,
-    onSurface = Color.White
+private val LightXenoPalette = XenoPalette(
+    isDark = false,
+    dialogTitle = DialogTitleLightColor,
+    cancelButtonGlass = DialogCancelLightGlassColor,
+    destructiveAction = DestructiveActionColor,
+    onDestructiveAction = OnDestructiveActionColor,
+    voltage = LightVoltageColor,
+    current = LightCurrentColor,
+    power = LightPowerColor,
+    avgPower = LightAvgPowerColor,
+    bar = LightBarColor,
+    buttonText = LightButtonTextColor,
+    menuTitle = MenuTitleLightColor,
+    menuSummary = MenuSummaryLightColor,
+    connectButton = LightConnectButtonColor,
+    card = LightCardColor,
+    cardGlassTint = CardGlassTintLightColor,
+    label = LightLabelColor,
+    divider = LightDividerColor,
+    chartBackground = LightChartBg,
+    grid = LightGridColor,
+    axisLabel = LightAxisLabelColor,
+    accent = LightLinkColor,
+    settingsButton = LightSettingsButtonColor,
+    settingsButtonText = LightSettingsButtonTextColor,
 )
 
-private val LightColorScheme = lightColorScheme(
-    primary = Color(0xFF009FAA),
-    secondary = Color(0xFF1565C0),
-    tertiary = Color(0xFF00897B),
-    background = Color(0xFFF5F5F5),
-    surface = Color.White,
-    onPrimary = Color.White,
-    onBackground = Color(0xFF212121),
-    onSurface = Color(0xFF212121)
+private val DarkXenoPalette = XenoPalette(
+    isDark = true,
+    dialogTitle = MenuSummaryDarkColor,
+    cancelButtonGlass = DialogCancelDarkGlassColor,
+    destructiveAction = DestructiveActionColor,
+    onDestructiveAction = OnDestructiveActionColor,
+    voltage = DarkVoltageColor,
+    current = DarkCurrentColor,
+    power = DarkPowerColor,
+    avgPower = DarkAvgPowerColor,
+    bar = DarkBarColor,
+    buttonText = DarkButtonTextColor,
+    menuTitle = MenuTitleDarkColor,
+    menuSummary = MenuSummaryDarkColor,
+    connectButton = DarkConnectButtonColor,
+    card = DarkCardColor,
+    cardGlassTint = CardGlassTintDarkColor,
+    label = DarkLabelColor,
+    divider = DarkDividerColor,
+    chartBackground = DarkChartBg,
+    grid = DarkGridColor,
+    axisLabel = DarkAxisLabelColor,
+    accent = DarkLinkColor,
+    settingsButton = DarkSettingsButtonColor,
+    settingsButtonText = DarkSettingsButtonTextColor,
 )
+
+private val LocalXenoPalette = staticCompositionLocalOf { LightXenoPalette }
+
+/** Theme-owned semantic colors for app-specific surfaces and chart series. */
+object XenoTheme {
+    val colors: XenoPalette
+        @Composable get() = LocalXenoPalette.current
+}
 
 @Composable
 fun XenoPowerMeterTheme(
     content: @Composable () -> Unit
 ) {
-    val darkTheme = when (AppSettings.colorMode) {
-        AppSettings.ColorMode.SYSTEM -> isSystemInDarkTheme()
-        AppSettings.ColorMode.LIGHT -> false
-        AppSettings.ColorMode.DARK -> true
-    }
-    val colorScheme = if (darkTheme) DarkColorScheme else LightColorScheme
-
+    val darkTheme = isDark
     val view = LocalView.current
     if (!view.isInEditMode) {
         SideEffect {
             val window = (view.context as Activity).window
-            window.decorView.setBackgroundColor(colorScheme.background.toArgb())
-            WindowCompat.getInsetsController(window, view).isAppearanceLightStatusBars = !darkTheme
+            val background = if (darkTheme) Color(0xFF000000) else Color(0xFFF5F5F5)
+            window.decorView.setBackgroundColor(background.toArgb())
+            WindowCompat.getInsetsController(window, view).apply {
+                isAppearanceLightStatusBars = !darkTheme
+                isAppearanceLightNavigationBars = !darkTheme
+            }
         }
     }
 
-    MaterialTheme(
-        colorScheme = colorScheme,
-        content = content
-    )
+    content()
 }
+
+/**
+ * Vertical insets returned by the root NexioScaffold. Pages use these values
+ * for safe content placement while keeping their backgrounds and blur bands
+ * edge-to-edge.
+ */
+@Immutable
+data class AppWindowInsets(
+    val top: Dp = 0.dp,
+    val bottom: Dp = 0.dp,
+)
 
 /**
  * The app-wide glass sampling layer, provided by [AppNexioScaffold]: a
@@ -226,41 +299,44 @@ val LocalNexioGlassBackdrop = staticCompositionLocalOf<GlassBackdrop?> { null }
  * 滑块配色沿用库内调校好的默认值——这样 NexioUI 组件开箱即用且不脏。
  *
  * 组件默认色从色板读取的对应关系：
- * - Card 容器色        = 显式传入 AppColors.cardColor（surfaceContainer 保持库默认——
+ * - Card 容器色        = 显式传入 XenoPalette.card（surfaceContainer 保持库默认——
  *                        它同时是下拉弹层面板的底色，若映射成卡片青色，弹层会跟着变青）
- * - 下拉行标题色      = onSurfaceContainer（→ AppColors.labelColor，与普通行一致的黑；
+ * - 下拉行标题色      = onSurfaceContainer（→ XenoPalette.label，与普通行一致的黑；
  *                        NexioSchedule 官方桥也映射成 onSurface。映射成 teal 会让弹层
  *                        里每一行选项都带主色，菜单读起来整列都是强调色）
- * - 设置行标题色      = onBackground（→ AppColors.labelColor）
+ * - 设置行标题色      = onBackground（→ XenoPalette.label）
  * - 设置行摘要色      = onSurfaceVariantSummary（库默认灰阶）
- * - 分隔线            = dividerLine（→ AppColors.dividerColor）
+ * - 分隔线            = dividerLine（→ XenoPalette.divider）
  */
-@Composable
-fun appNexioColorScheme() = if (AppColors.isDarkTheme()) {
+private fun appNexioColorScheme(colors: XenoPalette) = if (colors.isDark) {
     NexioDarkColorScheme.copy(
-        primary = AppColors.linkColor(),
+        primary = colors.accent,
         background = Color(0xFF000000),
         onBackground = Color(0xFFEDEDED),
         surface = Color(0xFF1E1E1E),
-        onSurfaceContainer = AppColors.labelColor(),
-        dividerLine = AppColors.dividerColor(),
-        outline = AppColors.dividerColor(),
-        secondary = AppColors.barColor(),
-        secondaryContainer = AppColors.barColor(),
-        onSecondaryContainer = AppColors.buttonTextColor(),
+        surfaceVariant = colors.card,
+        onSurfaceContainer = colors.label,
+        dividerLine = colors.divider,
+        outline = colors.divider,
+        secondary = colors.bar,
+        secondaryContainer = colors.bar,
+        onSecondaryContainer = colors.buttonText,
+        error = colors.destructiveAction,
     )
 } else {
     NexioLightColorScheme.copy(
-        primary = AppColors.linkColor(),
+        primary = colors.accent,
         background = Color(0xFFF5F5F5),
-        onBackground = AppColors.labelColor(),
+        onBackground = colors.label,
         surface = Color.White,
-        onSurfaceContainer = AppColors.labelColor(),
-        dividerLine = AppColors.dividerColor(),
-        outline = AppColors.dividerColor(),
-        secondary = AppColors.barColor(),
-        secondaryContainer = AppColors.barColor(),
-        onSecondaryContainer = AppColors.buttonTextColor(),
+        surfaceVariant = colors.card,
+        onSurfaceContainer = colors.label,
+        dividerLine = colors.divider,
+        outline = colors.divider,
+        secondary = colors.bar,
+        secondaryContainer = colors.bar,
+        onSecondaryContainer = colors.buttonText,
+        error = colors.destructiveAction,
     )
 }
 
@@ -273,14 +349,17 @@ fun appNexioColorScheme() = if (AppColors.isDarkTheme()) {
  */
 @Composable
 fun AppNexioTheme(content: @Composable () -> Unit) {
-    val dark = AppColors.isDarkTheme()
+    val dark = isDark
+    val colors = if (dark) DarkXenoPalette else LightXenoPalette
     // Softglass 的绘制期环境镜像（NexioSchedule 同款）：玻璃高光/阴影的明暗强度、
     // lens 的 dp→px 换算都在 draw 阶段读这里。不注入的话 isDark 恒为 false，
     // 深色模式下玻璃的方向光会按浅色口径画。
     val density = LocalDensity.current.density
     SideEffect { GlassEnvironment.update(isDark = dark, density = density) }
-    NexioTheme(isDark = dark, colorScheme = appNexioColorScheme()) {
-        content()
+    NexioTheme(isDark = dark, colorScheme = appNexioColorScheme(colors)) {
+        CompositionLocalProvider(LocalXenoPalette provides colors) {
+            content()
+        }
     }
 }
 
@@ -294,20 +373,32 @@ fun AppNexioTheme(content: @Composable () -> Unit) {
  * sibling，面板永远不会采到自己。
  */
 @Composable
-fun AppNexioScaffold(content: @Composable () -> Unit) {
+fun AppNexioScaffold(content: @Composable (PaddingValues) -> Unit) {
     val glassBackdrop = rememberLayerBackdrop()
-    CompositionLocalProvider(LocalNexioGlassBackdrop provides glassBackdrop) {
+    val layoutDirection = LocalLayoutDirection.current
+    CompositionLocalProvider(
+        LocalNexioGlassBackdrop provides glassBackdrop,
+    ) {
         NexioScaffold(
-            containerColor = Color.Transparent,
-            contentWindowInsets = WindowInsets(0, 0, 0, 0),
-        ) { _ ->
+            containerColor = NexioTheme.colorScheme.background,
+            contentWindowInsets = WindowInsets.systemBars
+                .union(WindowInsets.displayCutout),
+        ) { padding ->
+            val start = padding.calculateStartPadding(layoutDirection)
+            val end = padding.calculateEndPadding(layoutDirection)
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .layerBackdrop(glassBackdrop)
+                    .layerBackdrop(glassBackdrop, alwaysRecord = true)
                     .background(NexioTheme.colorScheme.background)
             ) {
-                content()
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(start = start, end = end)
+                ) {
+                    content(padding)
+                }
             }
         }
     }

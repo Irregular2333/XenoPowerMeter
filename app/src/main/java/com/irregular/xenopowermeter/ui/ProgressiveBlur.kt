@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridState
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
@@ -29,6 +28,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.haooz.nexioui.text.NexioText
 
 
 /**
@@ -78,7 +78,8 @@ private val TopEdgeFadeDistance = 56.dp
 fun Modifier.scrollEdgeContentFade(
     progress: () -> Float,
     headerHeight: Dp,
-    headerTop: Dp = 0.dp
+    headerTop: Dp = 0.dp,
+    maskColor: Color,
 ): Modifier = graphicsLayer {
     // DstIn needs the content in its own buffer to mask against.
     compositingStrategy = CompositingStrategy.Offscreen
@@ -90,7 +91,10 @@ fun Modifier.scrollEdgeContentFade(
     val top = headerTop.toPx().coerceIn(0f, header - 1f)
     drawRect(
         brush = Brush.verticalGradient(
-            colors = listOf(Color.White.copy(alpha = 1f - reveal), Color.White),
+            colors = listOf(
+                maskColor.copy(alpha = 1f - reveal),
+                maskColor
+            ),
             startY = top,
             endY = header
         ),
@@ -115,7 +119,8 @@ fun Modifier.scrollEdgeContentFade(
  * washing the background itself out into a fog rectangle.
  */
 fun Modifier.bottomEdgeContentFade(
-    bandHeight: Dp
+    bandHeight: Dp,
+    maskColor: Color,
 ): Modifier = graphicsLayer {
     // DstIn needs the content in its own buffer to mask against.
     compositingStrategy = CompositingStrategy.Offscreen
@@ -124,7 +129,7 @@ fun Modifier.bottomEdgeContentFade(
     val band = bandHeight.toPx().coerceAtLeast(1f)
     drawRect(
         brush = Brush.verticalGradient(
-            colors = listOf(Color.White, Color.White.copy(alpha = 0f)),
+            colors = listOf(maskColor, maskColor.copy(alpha = 0f)),
             startY = size.height - band,
             endY = size.height
         ),
@@ -190,7 +195,7 @@ fun ScrollPageTitle(
             modifier = Modifier.size(18.dp)
         )
         Spacer(Modifier.width(6.dp))
-        Text(
+        NexioText(
             text = label,
             // Same size and weight as the pages' section titles (18sp Bold):
             // the floating label is the page's title, just parked in the band.

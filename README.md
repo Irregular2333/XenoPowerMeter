@@ -1,7 +1,7 @@
 <h1 align="center"><img src="./screenshots/round_app_icon.png" width="100"><br>XenoPowerMeter<br><span style="display: inline-block; margin-top: 11px;"><sub><sup>一个用于采集Power-Pico数据的App</sup></sub></span></h1>
 
 <div align="center">
-<img src="https://img.shields.io/badge/Version-2.0.0-blue">
+<img src="https://img.shields.io/badge/Version-3.0.2-blue">
 <img src="https://img.shields.io/badge/License-Apache2.0-yellow">
 <img src="https://img.shields.io/badge/Kotlin-purple?logo=Kotlin">
 <img src="https://img.shields.io/badge/OS-Android-green">
@@ -49,6 +49,8 @@ app/src/
 ├── main/java/com/irregular/xenopowermeter/
 │   ├── MainActivity.kt                       // 应用入口
 │   ├── AppSettings.kt                        // 应用设置
+│   ├── platform/
+│   │   └── Toast.kt                          // 全局提示条
 │   ├── ui/
 │   │   ├── BottomInset.kt                    // 底栏/侧边导轨尺寸常量与大屏侧栏停靠动画
 │   │   ├── XenoBottomBar.kt                  // 应用底栏
@@ -65,30 +67,21 @@ app/src/
 │   │   │   └── SettingsDropdownPreference.kt // NexioUI下拉偏好组件
 │   │   ├── about/
 │   │   │   ├── AboutScreen.kt                // 关于页
-│   │   │   └── ChangelogScreen.kt            // 更新日志
-│   │   ├── navigation/
-│   │   │   └── Navigation.kt                 // 底栏页面定义
+│   │   │   ├── ChangelogScreen.kt            // 更新日志
+│   │   │   └── DeveloperNoteScreen.kt        
 │   │   └── theme/
-│   │       ├── Theme.kt                      // Material3主题配置
-│   │       ├── NexioAppTheme.kt              // NexioUI主题桥接
-│   │       └── Color.kt                      // 自定义颜色定义
+│   │       ├── Theme.kt                      // 应用主题(NexioUI 映射与根脚手架)
+│   │       ├── XenoMotion.kt                 // 应用动效规格(时长/曲线/弹簧/页面过渡)
+│   │       └── ScreenCornerRadius.kt         // 屏幕圆角半径读取
 │   ├── viewmodel/
 │   │   ├── WaveformViewModel.kt              // 核心:数据采集/波形图表/状态管理
-│   │   ├── PowerStatistics.kt                // 功率统计
-│   │   ├── WaveformPoint.kt                  // 波形数据点模型
-│   │   ├── WaveformTimeline.kt               // 波形时间轴
-│   │   ├── WaveformDownsampler.kt            // 波形降采样
-│   │   └── WaveformStartupGate.kt            // 波形显示启动门控
+│   │   └── WaveformModel.kt                  // 波形数据模型与算法(数据点/功率统计/时间轴/降采样/启动门控)
 │   ├── data/
 │   │   ├── model/
-│   │   │   ├── UsbAdcPacket.kt               // USB数据包模型
-│   │   │   ├── Commands.kt                   // MCU通信协议指令
-│   │   │   └── Calibration.kt                // 校准参数模型
+│   │   │   └── Protocol.kt                   // 通信协议模型(ADC数据包/指令/校准/量程)
 │   │   ├── usb/
 │   │   │   ├── UsbCdcManager.kt              // USB CDC虚拟串口管理
-│   │   │   ├── FrameDemuxer.kt               // 字节流分帧器(ADC包/响应帧)
-│   │   │   ├── Crc16.kt                      // CRC16-CCITT校验
-│   │   │   └── ProtocolParser.kt             // 协议解析器(采样换算/数据流分发)
+│   │   │   └── FrameDemuxer.kt               // 字节流分帧与协议解析(含CRC16校验)
 │   │   └── converter/
 │   │       └── DataConverter.kt              // 数据格式化(电压/电流/功率显示)
 │   ├── recording/
@@ -105,7 +98,8 @@ app/src/
     │   └── converter/                        // DataConverter测试
     ├── recording/                            // Recorder测试
     ├── ui/main/                              // ChartAxis测试
-    └── viewmodel/                            // 四个viewmodel类的单元测试
+    └── viewmodel/                            // PowerStatistics/WaveformDownsampler/
+                                              // WaveformStartupGate/WaveformTimeline测试
 ```
 
 ## 特别感谢：
